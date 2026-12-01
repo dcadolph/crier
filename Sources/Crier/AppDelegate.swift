@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.notifier = notifier
         let dock = DockSwitch(store: store)
         self.dock = dock
-        let newsWindow = NewsWindow(store: store, news: news, dock: dock)
+        let newsWindow = NewsWindow(store: store, news: news, siren: siren, dock: dock)
         self.newsWindow = newsWindow
         let mainMenu = MainMenu(
             store: store, news: news, openNews: { [weak newsWindow] in newsWindow?.show() },
@@ -153,11 +153,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // settingsChanged moves Crier in or out of the Dock, hands the settings to the news, and reads the feeds again
-    // shortly after the feeds, follows, or alert rules change.
+    // settingsChanged moves Crier in or out of the Dock, updates the View menu's shelves, hands the settings to the
+    // news, and reads the feeds again shortly after the feeds, follows, or alert rules change.
     private func settingsChanged(from old: CrierKit.Settings) {
         if old.keepInDock != store.settings.keepInDock {
             dock?.update()
+        }
+        if old.interest != store.settings.interest || old.follows != store.settings.follows {
+            mainMenu?.refreshShelves()
         }
         guard let news else {
             return
