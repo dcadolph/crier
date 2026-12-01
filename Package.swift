@@ -20,5 +20,9 @@ let package = Package(
             dependencies: ["CrierKit"],
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(
+            name: "CrierTests",
+            dependencies: ["Crier"]
+        ),
     ]
 )

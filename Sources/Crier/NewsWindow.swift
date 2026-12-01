@@ -12,11 +12,14 @@ final class NewsWindow {
     private let store: SettingsStore
     // news holds the headlines.
     private let news: News
+    // dock puts Crier in the Dock while the window is open.
+    private let dock: DockSwitch
 
     // init remembers what the window shows.
-    init(store: SettingsStore, news: News) {
+    init(store: SettingsStore, news: News, dock: DockSwitch) {
         self.store = store
         self.news = news
+        self.dock = dock
     }
 
     // show opens the window and brings it to the front.
@@ -34,7 +37,7 @@ final class NewsWindow {
             window.setFrameAutosaveName("CrierNews")
             self.window = window
         }
-        NSApp.activate()
+        dock.opening()
         window?.makeKeyAndOrderFront(nil)
     }
 }

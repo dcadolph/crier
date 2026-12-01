@@ -494,6 +494,10 @@ struct SettingsView: View {
             if let error = loginItem.lastError {
                 Text(error).foregroundStyle(.red)
             }
+            Toggle("Keep Crier in the Dock", isOn: $store.settings.keepInDock)
+                .help(
+                    "Show Crier in the Dock and the app switcher all the time. Off, it shows there only while one of "
+                        + "its windows is open.")
             Stepper(value: $store.settings.refreshMinutes, in: 1...60, step: 1) {
                 LabeledContent("Read the news every", value: "\(Int(store.settings.refreshMinutes)) min")
             }

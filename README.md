@@ -28,6 +28,10 @@ Crier is free. It is a work in progress.
 - Opens a window with a news band on top: the biggest stories as cards that take turns in rotating
   columns, each naming its outlet, how many outlets carry it, and how old it is, with the ticker running
   underneath. The full headline list sits below the band.
+- Lives in the menu bar, and becomes a full Mac app while its window is open: a Dock icon, a place in
+  the app switcher, and its own menus. Closing the window takes it back to the menu bar. Opening Crier
+  from Finder, Spotlight, or the Dock opens the window, and starting at login does not. Turn on Keep
+  Crier in the Dock in Settings to keep the icon there all the time.
 
 Hover over the ticker to hold it still, both sides at once when it is split. Click a headline to open it.
 
@@ -73,10 +77,11 @@ make run
 
 ## Settings
 
-Open Settings from the bell in the menu bar. The ticker's place, position, width, speed, and color, how
-much of each topic you want and which single feeds to read, the colors of the news window, followed
-teams, your own feeds, and alert rules all apply right away. Hover over any control to see what it
-changes. A feed that fails to load names the reason under its name.
+Open Settings from the bell in the menu bar, or from the Crier menu while the window is open. The
+ticker's place, position, width, speed, and color, how much of each topic you want and which single
+feeds to read, the colors of the news window, followed teams, your own feeds, and alert rules all apply
+right away. Hover over any control to see what it changes. A feed that fails to load names the reason
+under its name.
 
 With Accessibility permission, Crier reads where the frontmost app's menus end, so a ticker that fills
 the bar never covers them. Without it, Crier keeps a fixed amount of room for the menus, which you can
