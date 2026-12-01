@@ -234,7 +234,7 @@ public final class News {
     }
 
     // rows returns a shelf's headlines as story table rows in the news's own order. Shelves that hold warnings or
-    // feeds have none.
+    // feeds have none, and neither does the saved shelf, whose rows come from the desk.
     public func rows(for shelf: Shelf) -> [StoryRow] {
         let picked: [Entry]
         switch shelf {
@@ -246,10 +246,15 @@ public final class News {
             picked = listed.filter { topics($0.headline).contains(topic) }
         case .follow(let name):
             picked = (followed[name] ?? []).map { Entry(headline: $0, tag: name, major: false) }
-        case .emergency, .sources:
+        case .saved, .emergency, .sources:
             picked = []
         }
-        return picked.enumerated().map { index, entry in
+        return rows(picked)
+    }
+
+    // rows numbers entries as story table rows, in order, under their topics.
+    public func rows(_ entries: [Entry]) -> [StoryRow] {
+        entries.enumerated().map { index, entry in
             StoryRow(entry: entry, rank: index + 1, topic: topic(entry.headline))
         }
     }

@@ -134,6 +134,16 @@ public enum Coverage {
         return key.trimmingCharacters(in: .whitespaces)
     }
 
+    // outlets lists the distinct publishers of the stories, sorted by name, each under the first name its feeds
+    // give it.
+    static func outlets(_ stories: [Story]) -> [String] {
+        var names: [String: String] = [:]
+        for story in stories {
+            names[outletKey(story.outlet)] = names[outletKey(story.outlet)] ?? story.outlet
+        }
+        return names.values.sorted()
+    }
+
     // group gathers stories into headlines and returns them most important first: more outlets first, then
     // a better editor ranking, then the newest.
     public static func group(_ stories: [Story]) -> [Headline] {
@@ -157,15 +167,11 @@ public enum Coverage {
             }
         }
         let headlines = groups.map { group in
-            var names: [String: String] = [:]
-            for story in group.stories {
-                names[outletKey(story.outlet)] = names[outletKey(story.outlet)] ?? story.outlet
-            }
             let lead = group.stories.firstIndex { !roundup($0.title) } ?? 0
             var stories = group.stories
             stories.insert(stories.remove(at: lead), at: 0)
             return Headline(
-                lead: stories[0], stories: stories, outlets: names.values.sorted(), keywords: group.keywords[lead]
+                lead: stories[0], stories: stories, outlets: outlets(stories), keywords: group.keywords[lead]
             )
         }
         return headlines.sorted { a, b in

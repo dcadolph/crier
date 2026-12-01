@@ -10,6 +10,8 @@ import CrierKit
     func openInBrowser(_ sender: Any?)
     // copyLink copies the chosen story's link.
     func copyLink(_ sender: Any?)
+    // saveStory saves the chosen story, or removes it from the saved stories when it is saved.
+    func saveStory(_ sender: Any?)
     // findStory puts the cursor in the search field.
     func findStory(_ sender: Any?)
     // chooseShelf shows the shelf whose id the menu item carries.
@@ -85,7 +87,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         return menu
     }
 
-    // fileMenu holds Refresh, the chosen story's actions, and Close.
+    // fileMenu holds Refresh, the chosen story's actions, and Close. The window names Save Story for what it will
+    // do.
     private func fileMenu() -> NSMenu {
         let menu = NSMenu(title: "File")
         menu.addItem(own("Refresh Now", #selector(refreshChosen), key: "r"))
@@ -95,6 +98,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
             item(
                 "Copy Link", #selector(WindowActions.copyLink(_:)), key: "c", modifiers: [.command, .shift],
                 target: nil))
+        menu.addItem(item("Save Story", #selector(WindowActions.saveStory(_:)), key: "d", target: nil))
         menu.addItem(.separator())
         menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), key: "w", target: nil))
         return menu

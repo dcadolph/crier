@@ -24,13 +24,19 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
     // columnsKey is the user defaults key holding the story table's column layout.
     private static let columnsKey = "storyColumns"
 
+    // savedFile is Application Support/Crier/saved.json in the reader's Library, which holds the saved stories.
+    static var savedFile: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appending(path: "Crier/saved.json")
+    }
+
     // init remembers what the window shows and puts back the table's column layout.
     init(store: SettingsStore, news: News, siren: Siren, dock: DockSwitch) {
         self.store = store
         self.news = news
         self.siren = siren
         self.dock = dock
-        desk = NewsDesk(news: news)
+        desk = NewsDesk(news: news, saved: SavedStories(file: Self.savedFile))
         if let data = UserDefaults.standard.data(forKey: Self.columnsKey),
             let columns = try? JSONDecoder().decode(TableColumnCustomization<StoryRow>.self, from: data)
         {
@@ -88,6 +94,13 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
         }
     }
 
+    // saveStory saves the chosen story, or removes it from the saved stories when it is saved.
+    @objc func saveStory(_ sender: Any?) {
+        if let entry = desk.chosen {
+            desk.toggleSaved(entry)
+        }
+    }
+
     // findStory shows a news shelf when a warning or feed shelf is up, then puts the cursor in the search field.
     @objc func findStory(_ sender: Any?) {
         if !desk.shelf.stories {
@@ -110,10 +123,13 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
     }
 
     // validateMenuItem dims the story actions while no story is chosen, checks the shelf on show, and names the
-    // sidebar item for what it will do.
+    // save and sidebar items for what they will do.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(openInBrowser(_:)), #selector(copyLink(_:)):
+            return desk.chosen != nil
+        case #selector(saveStory(_:)):
+            menuItem.title = SaveStar.action(saved: desk.chosen.map(desk.isSaved) ?? false)
             return desk.chosen != nil
         case #selector(chooseShelf(_:)):
             menuItem.state = menuItem.representedObject as? String == desk.shelf.id ? .on : .off
@@ -195,7 +211,8 @@ struct NewsWindowView: View {
                     searchBar
                     StoryTable(
                         rows: desk.rows, selection: $desk.selection, order: $desk.order, columns: $desk.columns,
-                        theme: theme, onOpen: { NSWorkspace.shared.open($0.headline.lead.link) })
+                        theme: theme, onOpen: { NSWorkspace.shared.open($0.headline.lead.link) },
+                        saved: desk.isSaved, onSave: desk.toggleSaved)
                 }
                 .frame(minHeight: 200, idealHeight: 340)
                 coverage(theme)
@@ -241,7 +258,8 @@ struct NewsWindowView: View {
     @ViewBuilder
     private func coverage(_ theme: BandTheme?) -> some View {
         if let entry = desk.chosen {
-            CoverageView(entry: entry, theme: theme)
+            CoverageView(
+                entry: entry, theme: theme, saved: desk.isSaved(entry), onSave: { desk.toggleSaved(entry) })
         } else {
             Text("Choose a story to see every outlet carrying it.")
                 .foregroundStyle(.secondary)
@@ -254,7 +272,7 @@ struct NewsWindowView: View {
         switch shelf {
         case .emergency: warnings.count
         case .sources: news.failures.count
-        default: news.rows(for: shelf).count
+        default: desk.rows(for: shelf).count
         }
     }
 }

@@ -6,6 +6,8 @@ public enum Shelf: Hashable, Sendable, Identifiable {
     case all
     // major holds the headlines that pass the alert rules' outlet count.
     case major
+    // saved holds the headlines the reader saved, newest saved first.
+    case saved
     // topic holds the headlines a topic's feeds carry.
     case topic(Topic)
     // follow holds every headline found for one follow, by its name.
@@ -20,6 +22,7 @@ public enum Shelf: Hashable, Sendable, Identifiable {
         switch self {
         case .all: "all"
         case .major: "major"
+        case .saved: "saved"
         case .topic(let topic): "topic:\(topic.rawValue)"
         case .follow(let name): "follow:\(name)"
         case .emergency: "emergency"
@@ -32,6 +35,7 @@ public enum Shelf: Hashable, Sendable, Identifiable {
         switch self {
         case .all: "All News"
         case .major: "Major"
+        case .saved: "Saved"
         case .topic(let topic): topic.title
         case .follow(let name): name
         case .emergency: "Emergency"
@@ -44,6 +48,7 @@ public enum Shelf: Hashable, Sendable, Identifiable {
         switch self {
         case .all: "newspaper"
         case .major: "flame"
+        case .saved: "star.fill"
         case .topic(let topic): topic.symbol
         case .follow: "star"
         case .emergency: "exclamationmark.triangle.fill"
@@ -59,10 +64,10 @@ public enum Shelf: Hashable, Sendable, Identifiable {
         }
     }
 
-    // groups lays out the sidebar: the news, each topic not turned off, each follow with a query, the emergency
+    // groups lays out the sidebar: the news and the saved stories, each topic not turned off, each follow with a query, the emergency
     // shelf while any warning or watch is in force, and the feeds.
     public static func groups(settings: Settings, warnings: Bool) -> [ShelfGroup] {
-        var groups = [ShelfGroup(title: "News", shelves: [.all, .major])]
+        var groups = [ShelfGroup(title: "News", shelves: [.all, .major, .saved])]
         let topics = Topic.choosable.filter { settings.level($0) != .off }
         if !topics.isEmpty {
             groups.append(ShelfGroup(title: "Topics", shelves: topics.map(Shelf.topic)))

@@ -6,11 +6,11 @@ import Testing
 
 // ShelfTests covers the sidebar layout, story rows and search, the time stamps, the coverage order, and feed health.
 struct ShelfTests {
-    // defaultGroups lists the news, every topic not off, each follow, and the feeds.
+    // defaultGroups lists the news and the saved stories, every topic not off, each follow, and the feeds.
     @Test func defaultGroups() {
         let groups = Shelf.groups(settings: Settings(), warnings: false)
         #expect(groups.map(\.title) == ["News", "Topics", "Following", "Crier"])
-        #expect(groups[0].shelves == [.all, .major])
+        #expect(groups[0].shelves == [.all, .major, .saved])
         #expect(groups[1].shelves == Topic.choosable.map(Shelf.topic))
         #expect(groups[2].shelves == [.follow("49ers"), .follow("Giants"), .follow("Austin FC")])
         #expect(groups[3].shelves == [.sources])
@@ -38,6 +38,7 @@ struct ShelfTests {
         let shelves = Shelf.groups(settings: Settings(), warnings: true).flatMap(\.shelves)
         #expect(Set(shelves.map(\.id)).count == shelves.count)
         #expect(shelves.filter { !$0.stories } == [.emergency, .sources])
+        #expect(Shelf.saved.title == "Saved")
     }
 
     // rowColumns fills every column from the entry, with the follow's name in place of the topic.

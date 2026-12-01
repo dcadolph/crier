@@ -1,7 +1,7 @@
 import Foundation
 
 // Story is one headline from one feed.
-public struct Story: Sendable, Hashable, Identifiable {
+public struct Story: Sendable, Hashable, Identifiable, Codable {
     // title is the headline with any trailing outlet name removed.
     public let title: String
     // link opens the story.
