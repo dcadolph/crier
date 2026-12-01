@@ -45,6 +45,10 @@ public final class News {
             }
     }
 
+    // followed holds every headline found for each follow, newest first, by the follow's name. The ticker takes
+    // only the first few of each.
+    public private(set) var followed: [String: [Headline]] = [:]
+
     // updated is when the last refresh finished.
     public private(set) var updated: Date?
     // failures maps a feed id to why its last read failed, in plain words.
@@ -66,6 +70,8 @@ public final class News {
     @ObservationIgnored private var loop: Task<Void, Never>?
     // refreshed counts finished refreshes.
     @ObservationIgnored private var refreshed = 0
+    // feeds maps each feed read in the last rebuild by its id, to tell which topics carry a headline.
+    @ObservationIgnored private var feeds: [String: Source] = [:]
 
     // maxEntries is how many general headlines the ticker carries.
     public static let maxEntries = 24
@@ -144,6 +150,7 @@ public final class News {
     // rebuild ranks the cached stories into headlines and lays out the ticker entries.
     func rebuild(sources: [Source], now: Date) {
         let byID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        feeds = byID
         let fresh: (Story) -> Bool = { story in
             guard let published = story.published else {
                 return true
@@ -181,6 +188,7 @@ public final class News {
         }
         var shown = Set(items.map(\.headline.keywords))
         var slot = 3
+        var found: [String: [Headline]] = [:]
         for follow in settings.follows {
             guard let source = follow.source else {
                 continue
@@ -188,8 +196,12 @@ public final class News {
             let stories = (followed[source.id] ?? []).filter { follow.matches($0.title) }.sorted {
                 ($0.published ?? .distantPast) > ($1.published ?? .distantPast)
             }
+            let grouped = Coverage.group(stories).sorted {
+                ($0.latest ?? .distantPast) > ($1.latest ?? .distantPast)
+            }
+            found[follow.name] = grouped
             var added = 0
-            for headline in Coverage.group(stories) where added < Self.perFollow {
+            for headline in grouped where added < Self.perFollow {
                 if shown.contains(where: { Coverage.same($0, headline.keywords) }) {
                     continue
                 }
@@ -200,6 +212,46 @@ public final class News {
             }
         }
         entries = items
+        self.followed = found
+    }
+
+    // topics returns every topic whose feeds carry a headline.
+    public func topics(_ headline: Headline) -> Set<Topic> {
+        Set(headline.stories.compactMap { feeds[$0.sourceID]?.topic })
+    }
+
+    // topic returns the topic a headline belongs to: the one held by most of its stories, the earlier topic on a
+    // tie, leaving out the general top story feeds unless they are all that carry it.
+    public func topic(_ headline: Headline) -> Topic {
+        var counts: [Topic: Int] = [:]
+        for story in headline.stories {
+            if let topic = feeds[story.sourceID]?.topic, topic != .top {
+                counts[topic, default: 0] += 1
+            }
+        }
+        let most = counts.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }
+        return most?.key ?? .top
+    }
+
+    // rows returns a shelf's headlines as story table rows in the news's own order. Shelves that hold warnings or
+    // feeds have none.
+    public func rows(for shelf: Shelf) -> [StoryRow] {
+        let picked: [Entry]
+        switch shelf {
+        case .all:
+            picked = listed
+        case .major:
+            picked = listed.filter(\.major)
+        case .topic(let topic):
+            picked = listed.filter { topics($0.headline).contains(topic) }
+        case .follow(let name):
+            picked = (followed[name] ?? []).map { Entry(headline: $0, tag: name, major: false) }
+        case .emergency, .sources:
+            picked = []
+        }
+        return picked.enumerated().map { index, entry in
+            StoryRow(entry: entry, rank: index + 1, topic: topic(entry.headline))
+        }
     }
 
     // interest returns how much the reader wants a headline: the interest held by most of its stories, the

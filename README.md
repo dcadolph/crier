@@ -27,7 +27,11 @@ Crier is free. It is a work in progress.
   around them.
 - Opens a window with a news band on top: the biggest stories as cards that take turns in rotating
   columns, each naming its outlet, how many outlets carry it, and how old it is, with the ticker running
-  underneath. The full headline list sits below the band.
+  underneath. Below the band, a sidebar picks all the news, major stories, a topic, a follow, the
+  warnings in force, or feed health, and a table lists the stories in sortable columns: rank, headline,
+  topic, outlet count, source, when the story broke, and when it last moved. Choosing a story shows its
+  coverage underneath: every outlet carrying it, each with its own headline and time. Search filters by
+  title and outlet, and Command-1 through Command-9 jump to the first shelves.
 - Lives in the menu bar, and becomes a full Mac app while its window is open: a Dock icon, a place in
   the app switcher, and its own menus. Closing the window takes it back to the menu bar. Opening Crier
   from Finder, Spotlight, or the Dock opens the window, and starting at login does not. Turn on Keep
@@ -136,6 +140,11 @@ The news engine and its SwiftUI views live in the `CrierKit` library, so another
 ticker and news band. Add this package as a dependency and use `News`, `TickerView`, `NewsBand`, and
 `HeadlineList`. The cards, their rotation, the progress line, and the ticker all come from CrierKit. A
 host app hands in its own colors, and the band takes them on.
+
+The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, and table
+layout. `ShelfSidebar`, `StoryTable`, and `CoverageView` draw the sidebar, the story table, and one story's
+coverage, and `FeedHealthList` and `WarningList` draw feed health and the warnings in force. Each takes the
+same host theme as the band.
 
 ![CrierKit's news band inside two made-up apps, a dark deploy dashboard and a light notes app, each in its own colors](docs/crierkit.png)
 

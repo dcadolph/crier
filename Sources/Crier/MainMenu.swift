@@ -2,14 +2,18 @@ import AppKit
 
 import CrierKit
 
-// StoryActions names what the main window does with the story it has chosen. A window that has a story chosen
-// answers them, and the menu items stay dimmed until one does.
+// WindowActions names what Crier's window does from the menus. The window answers them while it is in front, and
+// the menu items stay dimmed while it is not.
 @MainActor
-@objc protocol StoryActions {
+@objc protocol WindowActions {
     // openInBrowser opens the chosen story in the browser.
     func openInBrowser(_ sender: Any?)
     // copyLink copies the chosen story's link.
     func copyLink(_ sender: Any?)
+    // findStory puts the cursor in the search field.
+    func findStory(_ sender: Any?)
+    // chooseShelf shows the shelf whose id the menu item carries.
+    func chooseShelf(_ sender: Any?)
 }
 
 // MainMenu builds the menus Crier shows in the menu bar while it is in the Dock: Crier, File, Edit, View, Window,
@@ -25,6 +29,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private let openNews: () -> Void
     // openSettings opens the settings window.
     private let openSettings: () -> Void
+    // view is the View menu, rebuilt when the shelves change.
+    private let view = NSMenu(title: "View")
 
     // helpPage is the page Crier Help opens.
     static let helpPage = URL(string: "https://github.com/dcadolph/crier#readme")!
@@ -37,13 +43,16 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         self.openSettings = openSettings
     }
 
-    // install makes the menus the app's main menu.
+    // install makes the menus the app's main menu. Crier's windows never take tabs, so AppKit adds no tab items to
+    // the View menu.
     func install() {
+        NSWindow.allowsAutomaticWindowTabbing = false
         let services = NSMenu(title: "Services")
         let window = windowMenu()
         let help = helpMenu()
         let bar = NSMenu()
-        for menu in [appMenu(services: services), fileMenu(), editMenu(), viewMenu(), window, help] {
+        refreshShelves()
+        for menu in [appMenu(services: services), fileMenu(), editMenu(), view, window, help] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             bar.addItem(item)
@@ -81,17 +90,17 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         let menu = NSMenu(title: "File")
         menu.addItem(own("Refresh Now", #selector(refreshChosen), key: "r"))
         menu.addItem(.separator())
-        menu.addItem(item("Open in Browser", #selector(StoryActions.openInBrowser(_:)), key: "o", target: nil))
+        menu.addItem(item("Open in Browser", #selector(WindowActions.openInBrowser(_:)), key: "o", target: nil))
         menu.addItem(
             item(
-                "Copy Link", #selector(StoryActions.copyLink(_:)), key: "c", modifiers: [.command, .shift],
+                "Copy Link", #selector(WindowActions.copyLink(_:)), key: "c", modifiers: [.command, .shift],
                 target: nil))
         menu.addItem(.separator())
         menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), key: "w", target: nil))
         return menu
     }
 
-    // editMenu holds the standard editing commands and Find, which the window's text fields answer.
+    // editMenu holds the standard editing commands and Find, which puts the cursor in the window's search field.
     private func editMenu() -> NSMenu {
         let menu = NSMenu(title: "Edit")
         menu.addItem(item("Undo", Selector(("undo:")), key: "z", target: nil))
@@ -102,26 +111,34 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         menu.addItem(item("Paste", #selector(NSText.paste(_:)), key: "v", target: nil))
         menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), key: "a", target: nil))
         menu.addItem(.separator())
-        let find = item("Find…", #selector(NSResponder.performTextFinderAction(_:)), key: "f", target: nil)
-        find.tag = NSTextFinder.Action.showFindInterface.rawValue
-        menu.addItem(find)
+        menu.addItem(item("Find…", #selector(WindowActions.findStory(_:)), key: "f", target: nil))
         return menu
     }
 
-    // viewMenu holds the ticker switch, the sidebar, and full screen.
-    private func viewMenu() -> NSMenu {
-        let menu = NSMenu(title: "View")
+    // refreshShelves rebuilds the View menu: the ticker switch, the sidebar, a shortcut to every news shelf the
+    // sidebar shows, Command-1 through Command-9 for the first nine, and full screen. Settings changes call it, since
+    // topics turned off and follows leave the sidebar.
+    func refreshShelves() {
+        let menu = view
+        menu.removeAllItems()
         menu.addItem(own("Show Ticker", #selector(tickerChosen), key: "t"))
         menu.addItem(
             item(
                 "Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), key: "s",
                 modifiers: [.command, .control], target: nil))
         menu.addItem(.separator())
+        let shelves = Shelf.groups(settings: store.settings, warnings: false).flatMap(\.shelves).filter(\.stories)
+        for (index, shelf) in shelves.enumerated() {
+            let key = index < 9 ? "\(index + 1)" : ""
+            let shortcut = item(shelf.title, #selector(WindowActions.chooseShelf(_:)), key: key, target: nil)
+            shortcut.representedObject = shelf.id
+            menu.addItem(shortcut)
+        }
+        menu.addItem(.separator())
         menu.addItem(
             item(
                 "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), key: "f",
                 modifiers: [.command, .control], target: nil))
-        return menu
     }
 
     // windowMenu holds the standard window commands and a way back to Crier's window. AppKit lists the open
