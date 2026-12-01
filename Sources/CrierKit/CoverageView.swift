@@ -1,7 +1,8 @@
 import SwiftUI
 
-// CoverageView shows one event's coverage: the lead title, when it broke and last moved, how many outlets carry
-// it, and every outlet's story with its own headline and time, earliest first. A click on a story opens it.
+// CoverageView shows one event's coverage: the lead title, its summary, when it broke and last moved, how many
+// outlets carry it, and every outlet's story with its own headline and time, earliest first. A click on a story
+// opens it, and a star beside the title saves the event when the host passes onSave.
 public struct CoverageView: View {
     // entry is the event shown.
     let entry: Entry
@@ -9,6 +10,10 @@ public struct CoverageView: View {
     let theme: BandTheme?
     // onOpen opens a story. When nil, the story's link opens in the browser.
     let onOpen: ((Story) -> Void)?
+    // saved reports whether the event is saved.
+    let saved: Bool
+    // onSave saves the event or removes it. When nil, there is no star.
+    let onSave: (() -> Void)?
 
     // scheme picks the default theme.
     @Environment(\.colorScheme) private var scheme
@@ -19,10 +24,15 @@ public struct CoverageView: View {
     static let outletWidth: CGFloat = 170
 
     // init builds a coverage pane.
-    public init(entry: Entry, theme: BandTheme? = nil, onOpen: ((Story) -> Void)? = nil) {
+    public init(
+        entry: Entry, theme: BandTheme? = nil, onOpen: ((Story) -> Void)? = nil, saved: Bool = false,
+        onSave: (() -> Void)? = nil
+    ) {
         self.entry = entry
         self.theme = theme
         self.onOpen = onOpen
+        self.saved = saved
+        self.onSave = onSave
     }
 
     // ordered returns the stories earliest first, with undated stories after the dated ones in feed order.
@@ -72,7 +82,7 @@ public struct CoverageView: View {
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
-    // header draws the marks, the lead title, and the summary line.
+    // header draws the marks, the lead title with the star, the story's summary, and when it broke and moved.
     private func header(_ theme: BandTheme) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -87,10 +97,24 @@ public struct CoverageView: View {
                         .foregroundStyle(theme.foreground.opacity(0.6))
                 }
             }
-            Text(entry.headline.lead.title)
-                .font(.system(size: 20, weight: .semibold, design: .serif))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(entry.headline.lead.title)
+                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let onSave {
+                    SaveStar(saved: saved, onSave: onSave)
+                        .font(.title3)
+                }
+            }
+            if let summary = entry.headline.summary {
+                Text(summary)
+                    .font(.system(size: 14, design: .serif))
+                    .foregroundStyle(theme.foreground.opacity(0.85))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(Self.summary(entry.headline))
                 .font(.callout)
                 .foregroundStyle(theme.foreground.opacity(0.6))

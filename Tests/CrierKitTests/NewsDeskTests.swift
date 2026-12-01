@@ -83,7 +83,7 @@ struct NewsDeskTests {
     // desk filters by the search, keeps a choice the new shelf holds, drops one it does not, and toggles the
     // sidebar.
     @Test func desk() async {
-        let desk = NewsDesk(news: await news())
+        let desk = NewsDesk(news: await news(), saved: SavedStories(file: nil))
         let total = desk.rows.count
         desk.query = "budget"
         #expect(desk.rows.map(\.title) == ["Senate passes sweeping budget bill"])
@@ -105,5 +105,41 @@ struct NewsDeskTests {
         #expect(desk.sidebar == .detailOnly)
         desk.toggleSidebar()
         #expect(desk.sidebar == .all)
+    }
+
+    // savedShelf lists saved stories newest saved first, keeps them when the news drops them, keeps a chosen
+    // saved story, and empties when every story is removed.
+    @Test func savedShelf() async throws {
+        let news = await news()
+        let desk = NewsDesk(news: news, saved: SavedStories(file: nil))
+        #expect(desk.rows(for: .saved).isEmpty)
+        #expect(news.rows(for: .saved).isEmpty)
+        let all = desk.rows(for: .all)
+        let chip = try #require(all.first { $0.title.hasPrefix("Chip maker") })
+        let budget = try #require(all.first { $0.title.hasPrefix("Senate") })
+        desk.toggleSaved(chip.entry)
+        desk.toggleSaved(budget.entry)
+        #expect(desk.isSaved(chip.entry))
+        let saved = desk.rows(for: .saved)
+        #expect(saved.map(\.title) == [budget.title, chip.title])
+        #expect(saved.map(\.rank) == [1, 2])
+        #expect(saved[1].outlets == 2)
+        #expect(saved[1].entry.major)
+        #expect(saved[1].label == "Tech")
+        desk.choose(.all)
+        desk.selection = chip.id
+        desk.choose(.saved)
+        #expect(desk.chosen?.id == chip.id)
+        desk.query = "budget"
+        #expect(desk.rows.map(\.title) == [budget.title])
+        news.settings.disabledSources = Set(Source.catalog.map(\.id))
+        news.settings.follows = []
+        await news.refresh()
+        #expect(news.rows(for: .all).isEmpty)
+        #expect(desk.rows(for: .saved).count == 2)
+        desk.toggleSaved(chip.entry)
+        desk.toggleSaved(budget.entry)
+        #expect(desk.rows(for: .saved).isEmpty)
+        #expect(desk.chosen == nil)
     }
 }

@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// StoryTable lists headlines in sortable, resizable columns: rank with the major dot, headline, topic or follow,
-// outlet count, lead source, when the story broke, and when it last moved. A click chooses a row, and a double
-// click or Return opens it.
+// StoryTable lists headlines in sortable, resizable columns: rank with the major dot, a star that saves the story,
+// headline, topic or follow, outlet count, lead source, when the story broke, and when it last moved. A click
+// chooses a row, and a double click or Return opens it.
 public struct StoryTable: View {
     // rows are the headlines in the news's own order.
     let rows: [StoryRow]
@@ -17,12 +17,16 @@ public struct StoryTable: View {
     let theme: BandTheme?
     // onOpen opens a headline.
     let onOpen: (Entry) -> Void
+    // saved reports whether a headline is saved.
+    let saved: (Entry) -> Bool
+    // onSave saves a headline that is not saved and removes one that is.
+    let onSave: (Entry) -> Void
 
     // init builds a table.
     public init(
         rows: [StoryRow], selection: Binding<String?>, order: Binding<[KeyPathComparator<StoryRow>]>,
         columns: Binding<TableColumnCustomization<StoryRow>>, theme: BandTheme? = nil,
-        onOpen: @escaping (Entry) -> Void
+        onOpen: @escaping (Entry) -> Void, saved: @escaping (Entry) -> Bool, onSave: @escaping (Entry) -> Void
     ) {
         self.rows = rows
         _selection = selection
@@ -30,6 +34,8 @@ public struct StoryTable: View {
         _columns = columns
         self.theme = theme
         self.onOpen = onOpen
+        self.saved = saved
+        self.onSave = onSave
     }
 
     // body draws the table.
@@ -49,6 +55,11 @@ public struct StoryTable: View {
             }
             .width(min: 36, ideal: 44, max: 60)
             .customizationID("rank")
+            TableColumn(Text(Image(systemName: "star"))) { row in
+                SaveStar(saved: saved(row.entry)) { onSave(row.entry) }
+            }
+            .width(min: 22, ideal: 24, max: 30)
+            .customizationID("saved")
             TableColumn("Headline", value: \.title) { row in
                 Text(row.title)
                     .fontWeight(row.entry.major ? .semibold : .regular)
@@ -98,6 +109,8 @@ public struct StoryTable: View {
             if let entry = entry(ids) {
                 Button("Open in Browser") { onOpen(entry) }
                 Button("Copy Link") { Stamp.copy(entry.headline.lead.link) }
+                Divider()
+                Button(SaveStar.action(saved: saved(entry))) { onSave(entry) }
             }
         } primaryAction: { ids in
             if let entry = entry(ids) {
@@ -113,6 +126,37 @@ public struct StoryTable: View {
             return nil
         }
         return rows.first { $0.id == id }?.entry
+    }
+}
+
+// SaveStar is the star that saves a story: filled while it is saved, faint while it is not.
+public struct SaveStar: View {
+    // saved reports whether the story is saved.
+    let saved: Bool
+    // onSave saves the story or removes it.
+    let onSave: () -> Void
+
+    // init builds a star.
+    public init(saved: Bool, onSave: @escaping () -> Void) {
+        self.saved = saved
+        self.onSave = onSave
+    }
+
+    // action names what a click on the star does.
+    public nonisolated static func action(saved: Bool) -> String {
+        saved ? "Remove from Saved" : "Save Story"
+    }
+
+    // body draws the star.
+    public var body: some View {
+        Button(action: onSave) {
+            Image(systemName: saved ? "star.fill" : "star")
+                .foregroundStyle(saved ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Self.action(saved: saved))
+        .accessibilityLabel(Self.action(saved: saved))
     }
 }
 

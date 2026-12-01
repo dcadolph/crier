@@ -29,11 +29,12 @@ public enum FeedParser {
             else {
                 continue
             }
+            let title = strip(outlet: outlet, from: rawTitle)
             stories.append(
                 Story(
-                    title: strip(outlet: outlet, from: rawTitle), link: link, outlet: outlet,
-                    published: dates.date(clean(entry.date)), sourceID: source.id,
-                    rank: source.ranked ? stories.count : nil
+                    title: title, link: link, outlet: outlet, published: dates.date(clean(entry.date)),
+                    sourceID: source.id, rank: source.ranked ? stories.count : nil,
+                    summary: Summary.make(entry.summary.isEmpty ? entry.content : entry.summary, title: title)
                 )
             )
         }
@@ -65,6 +66,10 @@ private struct RawEntry {
     var date = ""
     // source is the publisher named inside the item, used by Google News.
     var source = ""
+    // summary is the raw RSS description or Atom summary.
+    var summary = ""
+    // content is the raw Atom content or RSS encoded content, used when there is no summary.
+    var content = ""
 }
 
 // FeedDelegate collects entries while XMLParser walks the document.
@@ -75,12 +80,22 @@ private final class FeedDelegate: NSObject, XMLParserDelegate {
     private var current: RawEntry?
     // text gathers the characters of the element being read.
     private var text = ""
+    // body names the description, summary, or content element being read. Elements inside it are its XHTML markup,
+    // so their tags and text join its text.
+    private var body: String?
 
-    // parser starts an entry, or records an Atom link from its attributes.
+    // bodies are the elements that hold a story's summary.
+    private static let bodies: Set<String> = ["description", "summary", "content", "content:encoded"]
+
+    // parser starts an entry or a summary, or records an Atom link from its attributes.
     func parser(
         _ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
         attributes: [String: String] = [:]
     ) {
+        if body != nil {
+            text += "<\(name)>"
+            return
+        }
         text = ""
         switch name {
         case "item", "entry":
@@ -90,6 +105,8 @@ private final class FeedDelegate: NSObject, XMLParserDelegate {
             if let href = attributes["href"], rel == "alternate", current?.link.isEmpty == true {
                 current?.link = href
             }
+        case _ where current != nil && Self.bodies.contains(name):
+            body = name
         default:
             break
         }
@@ -110,6 +127,13 @@ private final class FeedDelegate: NSObject, XMLParserDelegate {
         guard current != nil else {
             return
         }
+        if let body {
+            guard name == body else {
+                text += "</\(name)>"
+                return
+            }
+            self.body = nil
+        }
         switch name {
         case "title":
             current?.title = text
@@ -121,6 +145,10 @@ private final class FeedDelegate: NSObject, XMLParserDelegate {
             current?.date = text
         case "source":
             current?.source = text
+        case "description", "summary":
+            current?.summary = text
+        case "content", "content:encoded":
+            current?.content = text
         case "item", "entry":
             if let entry = current {
                 entries.append(entry)

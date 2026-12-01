@@ -1,8 +1,8 @@
 import Observation
 import SwiftUI
 
-// NewsDesk holds what a news window shows: the shelf chosen in the sidebar, the search, the chosen story, and how
-// the story table is sorted and laid out.
+// NewsDesk holds what a news window shows: the shelf chosen in the sidebar, the search, the chosen story, the saved
+// stories, and how the story table is sorted and laid out.
 @MainActor
 @Observable
 public final class NewsDesk {
@@ -23,15 +23,30 @@ public final class NewsDesk {
 
     // news holds the headlines.
     public let news: News
+    // saved holds the stories the reader saved.
+    public let saved: SavedStories
 
-    // init builds a desk over the news.
-    public init(news: News) {
+    // init builds a desk over the news and the saved stories.
+    public init(news: News, saved: SavedStories) {
         self.news = news
+        self.saved = saved
     }
 
-    // rows are the chosen shelf's headlines that match the search, in the news's own order.
+    // rows are the chosen shelf's headlines that match the search, in the shelf's own order.
     public var rows: [StoryRow] {
-        news.rows(for: shelf).filter { $0.matches(query) }
+        rows(for: shelf).filter { $0.matches(query) }
+    }
+
+    // rows returns a shelf's headlines as story table rows: the saved stories newest saved first, or the news's
+    // own rows for any other shelf.
+    public func rows(for shelf: Shelf) -> [StoryRow] {
+        guard shelf == .saved else {
+            return news.rows(for: shelf)
+        }
+        let rules = news.settings.alerts
+        return news.rows(
+            saved.stories.map { Entry(headline: $0.headline, tag: nil, major: Alerts.major($0.headline, rules: rules)) }
+        )
     }
 
     // chosen is the chosen story while it is still on the shelf, whether or not the search shows it.
@@ -39,7 +54,17 @@ public final class NewsDesk {
         guard let selection else {
             return nil
         }
-        return news.rows(for: shelf).first { $0.id == selection }?.entry
+        return rows(for: shelf).first { $0.id == selection }?.entry
+    }
+
+    // isSaved reports whether a headline is saved.
+    public func isSaved(_ entry: Entry) -> Bool {
+        saved.contains(entry.headline)
+    }
+
+    // toggleSaved saves a headline that is not saved and removes one that is.
+    public func toggleSaved(_ entry: Entry) {
+        saved.toggle(entry.headline)
     }
 
     // choose shows a shelf and clears the chosen story when the new shelf does not hold it.

@@ -33,6 +33,11 @@ public struct Headline: Sendable, Hashable, Identifiable {
     public var rank: Int? {
         stories.compactMap(\.rank).min()
     }
+
+    // summary is the lead story's summary, or the first other story's when the lead's feed gives none.
+    public var summary: String? {
+        lead.summary ?? stories.lazy.compactMap(\.summary).first
+    }
 }
 
 // Coverage groups stories about the same event and ranks the events.
@@ -80,7 +85,8 @@ public enum Coverage {
 
     // abbreviations end with a period inside a single-story title, so a period after one is no sentence break.
     static let abbreviations: Set<String> = [
-        "mr", "mrs", "ms", "dr", "st", "jr", "sr", "gov", "sen", "rep", "gen", "lt", "col", "sgt", "inc", "corp",
+        "mr", "mrs", "ms", "dr", "st", "jr", "sr", "gov", "sen", "rep", "gen", "lt", "col", "maj", "capt", "adm",
+        "sgt", "prof", "rev", "mt", "ft", "inc", "corp",
         "ltd", "co", "vs", "no", "jan", "feb", "mar", "apr", "aug", "sept", "sep", "oct", "nov", "dec", "est",
     ]
 
@@ -128,6 +134,16 @@ public enum Coverage {
         return key.trimmingCharacters(in: .whitespaces)
     }
 
+    // outlets lists the distinct publishers of the stories, sorted by name, each under the first name its feeds
+    // give it.
+    static func outlets(_ stories: [Story]) -> [String] {
+        var names: [String: String] = [:]
+        for story in stories {
+            names[outletKey(story.outlet)] = names[outletKey(story.outlet)] ?? story.outlet
+        }
+        return names.values.sorted()
+    }
+
     // group gathers stories into headlines and returns them most important first: more outlets first, then
     // a better editor ranking, then the newest.
     public static func group(_ stories: [Story]) -> [Headline] {
@@ -151,15 +167,11 @@ public enum Coverage {
             }
         }
         let headlines = groups.map { group in
-            var names: [String: String] = [:]
-            for story in group.stories {
-                names[outletKey(story.outlet)] = names[outletKey(story.outlet)] ?? story.outlet
-            }
             let lead = group.stories.firstIndex { !roundup($0.title) } ?? 0
             var stories = group.stories
             stories.insert(stories.remove(at: lead), at: 0)
             return Headline(
-                lead: stories[0], stories: stories, outlets: names.values.sorted(), keywords: group.keywords[lead]
+                lead: stories[0], stories: stories, outlets: outlets(stories), keywords: group.keywords[lead]
             )
         }
         return headlines.sorted { a, b in
