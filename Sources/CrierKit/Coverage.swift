@@ -33,6 +33,11 @@ public struct Headline: Sendable, Hashable, Identifiable {
     public var rank: Int? {
         stories.compactMap(\.rank).min()
     }
+
+    // summary is the lead story's summary, or the first other story's when the lead's feed gives none.
+    public var summary: String? {
+        lead.summary ?? stories.lazy.compactMap(\.summary).first
+    }
 }
 
 // Coverage groups stories about the same event and ranks the events.
@@ -80,7 +85,8 @@ public enum Coverage {
 
     // abbreviations end with a period inside a single-story title, so a period after one is no sentence break.
     static let abbreviations: Set<String> = [
-        "mr", "mrs", "ms", "dr", "st", "jr", "sr", "gov", "sen", "rep", "gen", "lt", "col", "sgt", "inc", "corp",
+        "mr", "mrs", "ms", "dr", "st", "jr", "sr", "gov", "sen", "rep", "gen", "lt", "col", "maj", "capt", "adm",
+        "sgt", "prof", "rev", "mt", "ft", "inc", "corp",
         "ltd", "co", "vs", "no", "jan", "feb", "mar", "apr", "aug", "sept", "sep", "oct", "nov", "dec", "est",
     ]
 

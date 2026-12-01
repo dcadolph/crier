@@ -1,7 +1,8 @@
 import SwiftUI
 
-// CoverageView shows one event's coverage: the lead title, when it broke and last moved, how many outlets carry
-// it, and every outlet's story with its own headline and time, earliest first. A click on a story opens it.
+// CoverageView shows one event's coverage: the lead title, its summary, when it broke and last moved, how many
+// outlets carry it, and every outlet's story with its own headline and time, earliest first. A click on a story
+// opens it.
 public struct CoverageView: View {
     // entry is the event shown.
     let entry: Entry
@@ -72,7 +73,7 @@ public struct CoverageView: View {
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
     }
 
-    // header draws the marks, the lead title, and the summary line.
+    // header draws the marks, the lead title, the story's summary, and when it broke and moved.
     private func header(_ theme: BandTheme) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -91,6 +92,13 @@ public struct CoverageView: View {
                 .font(.system(size: 20, weight: .semibold, design: .serif))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+            if let summary = entry.headline.summary {
+                Text(summary)
+                    .font(.system(size: 14, design: .serif))
+                    .foregroundStyle(theme.foreground.opacity(0.85))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(Self.summary(entry.headline))
                 .font(.callout)
                 .foregroundStyle(theme.foreground.opacity(0.6))

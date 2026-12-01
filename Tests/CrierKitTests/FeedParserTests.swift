@@ -64,6 +64,43 @@ struct FeedParserTests {
         }
     }
 
+    // summaries read the RSS description, the Atom summary, and Atom or RSS content when there is no summary,
+    // including XHTML content, and drop a description that only repeats the title.
+    @Test func summaries() throws {
+        let rss = """
+            <rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+            <item><title>Storm hits coast</title><link>https://example.com/a</link>
+            <description>&lt;p&gt;Winds topped &lt;b&gt;90 mph&lt;/b&gt; &amp;amp; knocked out power.&lt;/p&gt;</description>
+            <source>Wire</source></item>
+            <item><title>Dam holds</title><link>https://example.com/b</link><description></description><source>Wire</source>
+            <content:encoded><![CDATA[<p>Engineers said the dam held overnight.</p>]]></content:encoded></item>
+            <item><title>Senate passes budget - Reuters</title><link>https://example.com/c</link>
+            <description>&lt;a href="https://example.com/c"&gt;Senate passes budget - Reuters&lt;/a&gt;&amp;nbsp;&amp;nbsp;\
+            &lt;font color="#6f6f6f"&gt;Reuters&lt;/font&gt;</description><source>Reuters</source></item>
+            </channel></rss>
+            """
+        let stories = try FeedParser.parse(Data(rss.utf8), source: googleSource)
+        #expect(
+            stories.map(\.summary) == [
+                "Winds topped 90 mph & knocked out power.", "Engineers said the dam held overnight.", nil,
+            ])
+        let atom = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>Chip ships</title><link href="https://example.com/d"/>
+            <summary type="html">The chip ships in &lt;em&gt;March&lt;/em&gt;.</summary>
+            <content type="html">Long body.</content></entry>
+            <entry><title>Rocket lands</title><link href="https://example.com/e"/>
+            <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>The booster landed.</p>\
+            <p>It flies again soon.</p></div></content><updated>2026-11-18T11:00:00Z</updated></entry>
+            <entry><title>Bare</title><link href="https://example.com/f"/></entry>
+            </feed>
+            """
+        let entries = try FeedParser.parse(Data(atom.utf8), source: feedSource)
+        #expect(
+            entries.map(\.summary) == ["The chip ships in March.", "The booster landed. It flies again soon.", nil])
+        #expect(entries[1].published == noon.addingTimeInterval(-3600))
+    }
+
     // strip leaves a title alone when the suffix names another outlet or is the whole title.
     @Test func strip() {
         #expect(FeedParser.strip(outlet: "AP", from: "Storm hits coast - AP") == "Storm hits coast")
