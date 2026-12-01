@@ -27,11 +27,16 @@ Crier is free. It is a work in progress.
   around them.
 - Opens a window with a news band on top: the biggest stories as cards that take turns in rotating
   columns, each naming its outlet, how many outlets carry it, and how old it is, with the ticker running
-  underneath. Below the band, a sidebar picks all the news, major stories, a topic, a follow, the
-  warnings in force, or feed health, and a table lists the stories in sortable columns: rank, headline,
-  topic, outlet count, source, when the story broke, and when it last moved. Choosing a story shows its
-  coverage underneath: every outlet carrying it, each with its own headline and time. Search filters by
-  title and outlet, and Command-1 through Command-9 jump to the first shelves.
+  underneath. Below the band, a sidebar picks all the news, major stories, saved stories, a topic, a
+  follow, the warnings in force, or feed health, and a table lists the stories in sortable columns: rank,
+  headline, topic, outlet count, source, when the story broke, and when it last moved. Choosing a story
+  shows its coverage underneath: a few sentences from the feed when it gives a summary, then every outlet
+  carrying it, each with its own headline and time. Search filters by title and outlet, and Command-1
+  through Command-9 jump to the first shelves.
+- Saves stories to read later. Click the star beside a story in the table or in its coverage, or press
+  Command-D, and it stays on the Saved shelf until you remove it, long after it leaves the news. Saved
+  stories are kept in a file on your Mac, `~/Library/Application Support/Crier/saved.json`, and go
+  nowhere else.
 - Lives in the menu bar, and becomes a full Mac app while its window is open: a Dock icon, a place in
   the app switcher, and its own menus. Closing the window takes it back to the menu bar. Opening Crier
   from Finder, Spotlight, or the Dock opens the window, and starting at login does not. Turn on Keep
@@ -141,10 +146,11 @@ ticker and news band. Add this package as a dependency and use `News`, `TickerVi
 `HeadlineList`. The cards, their rotation, the progress line, and the ticker all come from CrierKit. A
 host app hands in its own colors, and the band takes them on.
 
-The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, and table
-layout. `ShelfSidebar`, `StoryTable`, and `CoverageView` draw the sidebar, the story table, and one story's
-coverage, and `FeedHealthList` and `WarningList` draw feed health and the warnings in force. Each takes the
-same host theme as the band.
+The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, saved
+stories, and table layout. `SavedStories` keeps the saved stories in a JSON file the host names, or in memory
+when it names none. `ShelfSidebar`, `StoryTable`, and `CoverageView` draw the sidebar, the story table, and one
+story's coverage, and `FeedHealthList` and `WarningList` draw feed health and the warnings in force. Each takes
+the same host theme as the band.
 
 ![CrierKit's news band inside two made-up apps, a dark deploy dashboard and a light notes app, each in its own colors](docs/crierkit.png)
 
