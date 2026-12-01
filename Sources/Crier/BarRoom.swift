@@ -6,7 +6,8 @@ import CrierKit
 // BarRoom measures what else takes space in the menu bar and reports when it changes: where the frontmost
 // app's menus end, where the status items start, and where Fuginaut's clock sits. Status items do not show in
 // the window list, so their edge comes from Crier's own bell, which macOS adds left of the items already there.
-// The menus' edge needs Accessibility permission. Without it the settings' menu room stands in.
+// The menus' edge needs Accessibility permission. Without it the settings' menu room stands in. The Mac App
+// Store build never reads the menus, since the sandbox does not allow it, so the menu room always stands in there.
 @MainActor
 final class BarRoom {
     // fuginaut is the clock app whose window the ticker steps around.
@@ -66,16 +67,21 @@ final class BarRoom {
         }
     }
 
-    // trusted reports whether Crier may read other apps' menus.
-    static var trusted: Bool {
-        AXIsProcessTrusted()
-    }
+    #if CRIER_STORE
+        // trusted is always false in the Mac App Store build, which never asks for Accessibility.
+        static let trusted = false
+    #else
+        // trusted reports whether Crier may read other apps' menus.
+        static var trusted: Bool {
+            AXIsProcessTrusted()
+        }
 
-    // askForTrust shows the system's Accessibility prompt, which adds Crier to the list in System Settings.
-    static func askForTrust() {
-        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
-    }
+        // askForTrust shows the system's Accessibility prompt, which adds Crier to the list in System Settings.
+        static func askForTrust() {
+            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(options)
+        }
+    #endif
 
     // update measures the room and reports a change. Nothing is measured while the ticker is off the menu bar.
     func update() {
@@ -106,29 +112,36 @@ final class BarRoom {
         return screen.frame.maxX - frame.minX
     }
 
-    // menusEnd returns how far the frontmost app's menus reach from the left edge of the main display, or nil
-    // without Accessibility permission.
-    private func menusEnd() -> CGFloat? {
-        guard Self.trusted, let app = NSWorkspace.shared.frontmostApplication,
-            let main = NSScreen.screens.first
-        else {
-            return nil
+    #if CRIER_STORE
+        // menusEnd is always nil in the Mac App Store build, so the settings' menu room stands in.
+        private func menusEnd() -> CGFloat? {
+            nil
         }
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, Self.timeout)
-        guard let bar = attribute(element, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else {
-            return nil
-        }
-        let menus = (attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement]) ?? []
-        var end: CGFloat?
-        for menu in menus {
-            guard let position = point(menu, kAXPositionAttribute), let size = size(menu, kAXSizeAttribute) else {
-                continue
+    #else
+        // menusEnd returns how far the frontmost app's menus reach from the left edge of the main display, or nil
+        // without Accessibility permission.
+        private func menusEnd() -> CGFloat? {
+            guard Self.trusted, let app = NSWorkspace.shared.frontmostApplication,
+                let main = NSScreen.screens.first
+            else {
+                return nil
             }
-            end = max(end ?? 0, position.x + size.width)
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, Self.timeout)
+            guard let bar = attribute(element, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else {
+                return nil
+            }
+            let menus = (attribute(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+            var end: CGFloat?
+            for menu in menus {
+                guard let position = point(menu, kAXPositionAttribute), let size = size(menu, kAXSizeAttribute) else {
+                    continue
+                }
+                end = max(end ?? 0, position.x + size.width)
+            }
+            return end.map { $0 - main.frame.minX }
         }
-        return end.map { $0 - main.frame.minX }
-    }
+    #endif
 
     // fuginautWindows returns Fuginaut's on-screen windows at status bar level, which hold its clock.
     private func fuginautWindows() -> [CGRect] {
@@ -153,30 +166,32 @@ final class BarRoom {
         }
     }
 
-    // attribute reads one Accessibility attribute.
-    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
-            return nil
+    #if !CRIER_STORE
+        // attribute reads one Accessibility attribute.
+        private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
+                return nil
+            }
+            return value
         }
-        return value
-    }
 
-    // point reads an Accessibility attribute that holds a point.
-    private func point(_ element: AXUIElement, _ name: String) -> CGPoint? {
-        guard let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() else {
-            return nil
+        // point reads an Accessibility attribute that holds a point.
+        private func point(_ element: AXUIElement, _ name: String) -> CGPoint? {
+            guard let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() else {
+                return nil
+            }
+            var point = CGPoint.zero
+            return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
         }
-        var point = CGPoint.zero
-        return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
-    }
 
-    // size reads an Accessibility attribute that holds a size.
-    private func size(_ element: AXUIElement, _ name: String) -> CGSize? {
-        guard let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() else {
-            return nil
+        // size reads an Accessibility attribute that holds a size.
+        private func size(_ element: AXUIElement, _ name: String) -> CGSize? {
+            guard let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() else {
+                return nil
+            }
+            var size = CGSize.zero
+            return AXValueGetValue(value as! AXValue, .cgSize, &size) ? size : nil
         }
-        var size = CGSize.zero
-        return AXValueGetValue(value as! AXValue, .cgSize, &size) ? size : nil
-    }
+    #endif
 }

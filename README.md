@@ -94,7 +94,8 @@ under its name.
 
 With Accessibility permission, Crier reads where the frontmost app's menus end, so a ticker that fills
 the bar never covers them. Without it, Crier keeps a fixed amount of room for the menus, which you can
-change in Settings.
+change in Settings. The Mac App Store copy runs in Apple's sandbox, which does not allow reading other
+apps' menus, so it always uses that fixed room.
 
 ### Theme colors
 
@@ -186,6 +187,11 @@ make test     # offline tests
 make lint     # swift-format, strict
 make format   # format in place
 ```
+
+`make sandbox` builds the Mac App Store flavor under the store's sandbox so it can run locally.
+`make test-store` runs the tests against that flavor. `make appstore PROFILE=<profile> STORE_BUILD=<n>`
+builds the signed installer package for upload, where the profile is the Mac App Store Connect
+provisioning profile for `com.dcadolph.crier` and the build number rises with every upload.
 
 ## License
 

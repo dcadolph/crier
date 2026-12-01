@@ -141,12 +141,14 @@ struct SettingsView: View {
                             .frame(width: 60, alignment: .trailing)
                     }
                     .help("How much of the bar's left end to keep clear for app menus, since Crier cannot see them.")
-                    LabeledContent("Track the menus exactly") {
-                        Button("Allow Accessibility…") {
-                            BarRoom.askForTrust()
+                    #if !CRIER_STORE
+                        LabeledContent("Track the menus exactly") {
+                            Button("Allow Accessibility…") {
+                                BarRoom.askForTrust()
+                            }
                         }
-                    }
-                    .help("Let Crier read where each app's menus end, so the room above is measured, not guessed.")
+                        .help("Let Crier read where each app's menus end, so the room above is measured, not guessed.")
+                    #endif
                 }
                 Text("The ticker steps around the notch and Fuginaut's clock, and stays clear of the status icons.")
                     .font(.callout)
