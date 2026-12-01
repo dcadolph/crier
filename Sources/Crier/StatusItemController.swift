@@ -63,7 +63,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         case .orange:
             item.button?.contentTintColor = .systemOrange
             item.button?.toolTip = "Crier: watch or warning in force"
-        case .red, .top:
+        case .top:
             item.button?.contentTintColor = .systemRed
             item.button?.toolTip = "Crier: emergency in force"
         }

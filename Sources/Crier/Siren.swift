@@ -4,8 +4,8 @@ import Observation
 import CrierKit
 
 // Siren holds the emergency in force and interrupts for it: an orange pinned line for a watch or an ordinary
-// warning, the red ticker for the red tier and up, and flashing, the emergency sound, and a notification for the
-// top tier. Emergencies break through quiet hours.
+// warning, and the red ticker, flashing, the emergency sound, and a notification for a life-safety warning.
+// Emergencies break through quiet hours.
 @MainActor
 @Observable
 final class Siren {
@@ -13,8 +13,6 @@ final class Siren {
     private(set) var warnings: [WeatherAlert] = []
     // notices are the watches and ordinary warnings in force at the reader's spot, newest first. They never sound.
     private(set) var notices: [WeatherAlert] = []
-    // stories are the national stories past the red tier, loudest first.
-    private(set) var stories: [(headline: Headline, tier: Tier)] = []
     // rings counts top tier interruptions, so every ticker flashes together when it changes.
     private(set) var rings = 0
     // acknowledged reports whether the reader clicked the latest interruption. It stays false after the sound
@@ -29,8 +27,6 @@ final class Siren {
     @ObservationIgnored private let store: SettingsStore
     // notifier posts the emergency notification.
     @ObservationIgnored private let notifier: Notifier
-    // rung holds the keywords of national stories that already sounded.
-    @ObservationIgnored private var rung: [Set<String>] = []
     // sounding repeats the emergency sound until it runs out or the reader clicks.
     @ObservationIgnored private var sounding: Task<Void, Never>?
     // test ends the test emergency.
@@ -73,14 +69,10 @@ final class Siren {
         if testing || !warnings.isEmpty {
             return .top
         }
-        if let story = stories.first {
-            return story.tier
-        }
         return notices.isEmpty ? .none : .orange
     }
 
-    // pinned is the line pinned in front of the ticker: the test, the newest warning, the loudest story, or the
-    // newest notice.
+    // pinned is the line pinned in front of the ticker: the test, the newest warning, or the newest notice.
     var pinned: String? {
         if testing {
             return store.settings.emergency.sound
@@ -90,17 +82,11 @@ final class Siren {
         if let warning = warnings.first {
             return line(warning, loud: true)
         }
-        if let story = stories.first {
-            return story.headline.lead.title
-        }
         return notices.first.map { line($0, loud: false) }
     }
 
-    // link is the page that explains the pinned line: the forecast page for a warning or a notice, or the story.
+    // link is the forecast page that explains the pinned warning or notice.
     var link: URL? {
-        if warnings.isEmpty, let story = stories.first {
-            return story.headline.lead.link
-        }
         guard !warnings.isEmpty || !notices.isEmpty, let spot else {
             return nil
         }
@@ -142,31 +128,11 @@ final class Siren {
         }
     }
 
-    // read takes the latest headlines and rings for a national top tier story that has not sounded yet. The first
-    // read after launch turns the ticker red without sounding, since those stories were out before Crier started.
-    func read(_ headlines: [Headline], first: Bool) {
-        let rules = store.settings.emergency.national
-        stories = Emergency.national(headlines, rules: rules, now: Date()).map { ($0.0, $0.1) }
-        let loud = stories.filter { $0.tier == .top }.map(\.headline)
-        let fresh = loud.filter { story in !rung.contains { Coverage.same($0, story.keywords) } }
-        rung += fresh.map(\.keywords)
-        guard !first, let story = fresh.first else {
-            quietIfDone()
-            return
-        }
-        ring()
-        notifier.postEmergency(
-            id: story.id, title: story.lead.title,
-            body: "\(story.lead.outlet) and \(story.outlets.count - 1) more outlets are reporting this.",
-            link: story.lead.link)
-    }
-
     // clear drops every emergency and withdraws their notifications, as when emergency mode is turned off.
     func clear() {
         withdraw(keeping: [])
         warnings = []
         notices = []
-        stories = []
         endTest()
         stopSound()
     }
@@ -241,10 +207,10 @@ final class Siren {
         acknowledged = true
     }
 
-    // quietIfDone marks the interruption acknowledged once nothing loud is left: no test, no warning, and no top
-    // tier story, so a quiet notice never asks for a click.
+    // quietIfDone marks the interruption acknowledged once nothing loud is left: no test and no warning, so a quiet
+    // notice never asks for a click.
     private func quietIfDone() {
-        if !testing, warnings.isEmpty, !stories.contains(where: { $0.tier == .top }) {
+        if !testing, warnings.isEmpty {
             stopSound()
         }
     }

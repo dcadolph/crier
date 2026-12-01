@@ -168,7 +168,7 @@ struct TickerRoot: View {
     // body draws the ticker.
     var body: some View {
         let strip = store.settings.place == .belowMenuBar
-        let alarm = siren.tier >= .red
+        let alarm = siren.tier == .top
         TickerView(
             entries: news.entries, speed: store.settings.speed,
             color: alarm ? .white : store.drawn.tickerColor?.color, offset: strip ? offset + 8 : offset,

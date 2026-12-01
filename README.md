@@ -112,8 +112,9 @@ swift -e 'import Foundation; DistributedNotificationCenter.default().postNotific
 
 ## Emergency mode
 
-Crier can watch for National Weather Service warnings where you are. It checks every two minutes for the
-place you set, either a US ZIP code or, with no ZIP code, this Mac's location.
+Crier can watch for National Weather Service warnings where you are. It starts off, so Crier never asks
+for your location until you turn it on in Settings. Once on, it checks every two minutes for the place you
+set, either a US ZIP code or, with no ZIP code, this Mac's location.
 
 - A warning the Weather Service sends to phones, such as a tornado warning or a flash flood warning with a
   considerable threat, turns the ticker red, flashes it briefly, plays a sound you pick up to five times, and
@@ -124,6 +125,7 @@ place you set, either a US ZIP code or, with no ZIP code, this Mac's location.
   with no sound.
 - A setting widens what sounds to severe thunderstorm and flood warnings, or narrows it to tornado and
   civil emergencies only.
+- Child abduction (AMBER) alerts are on by default and have their own switch, as on a phone.
 
 Limits worth knowing:
 

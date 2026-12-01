@@ -150,33 +150,19 @@ public struct AlertRules: Codable, Sendable, Equatable {
     public init() {}
 }
 
-// EmergencyMode picks which emergencies interrupt.
+// EmergencyMode picks whether local warnings interrupt.
 public enum EmergencyMode: String, Codable, CaseIterable, Sendable {
     // off never interrupts for an emergency.
     case off
     // local interrupts for life-safety warnings that cover the reader's area.
     case local
-    // localAndNational also interrupts for national stories far bigger than major.
-    case localAndNational
 
     // title names the mode in settings.
     public var title: String {
         switch self {
         case .off: "Off"
         case .local: "Local warnings"
-        case .localAndNational: "Local warnings and national breaking news"
         }
-    }
-
-    // choices are the modes settings offer. The national mode shows only when national is true, since the outlet
-    // counts it rings at are not measured yet.
-    public static func choices(national: Bool) -> [EmergencyMode] {
-        national ? allCases : allCases.filter { $0 != .localAndNational }
-    }
-
-    // effective returns the mode Crier runs. A stored national mode runs as local when national is false.
-    public func effective(national: Bool) -> EmergencyMode {
-        self == .localAndNational && !national ? .local : self
     }
 }
 
@@ -203,20 +189,21 @@ public enum Sensitivity: String, Codable, CaseIterable, Sendable {
 
 // EmergencyRules holds the emergency mode choices.
 public struct EmergencyRules: Codable, Sendable, Equatable {
-    // mode picks which emergencies interrupt.
-    public var mode = EmergencyMode.local
+    // mode picks whether local warnings interrupt. It starts off, so a new reader is never asked for a location
+    // until they turn warnings on.
+    public var mode = EmergencyMode.off
     // zip is the ZIP code that sets the reader's area. Empty means the Mac's location.
     public var zip = ""
     // sensitivity picks which local warnings sound and flash.
     public var sensitivity = Sensitivity.phone
+    // abduction shows Child Abduction Emergency alerts. It is on by default, as on phones.
+    public var abduction = true
     // sound plays the emergency sound for top tier emergencies.
     public var sound = true
     // soundName names the system sound played for an emergency.
     public var soundName = EmergencyRules.defaultSound
     // flashing pulses the ticker for top tier emergencies.
     public var flashing = true
-    // national decides when a national story counts as an emergency.
-    public var national = NationalRules()
 
     // defaultSound is the system sound played for an emergency unless the reader picks another.
     public static let defaultSound = "Sosumi"
@@ -230,11 +217,11 @@ public struct EmergencyRules: Codable, Sendable, Equatable {
         mode = (try? c.decodeIfPresent(EmergencyMode.self, forKey: .mode)) ?? mode
         zip = try c.decodeIfPresent(String.self, forKey: .zip) ?? zip
         sensitivity = (try? c.decodeIfPresent(Sensitivity.self, forKey: .sensitivity)) ?? sensitivity
+        abduction = try c.decodeIfPresent(Bool.self, forKey: .abduction) ?? abduction
         sound = try c.decodeIfPresent(Bool.self, forKey: .sound) ?? sound
         let name = (try? c.decodeIfPresent(String.self, forKey: .soundName)) ?? nil
         soundName = name.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? soundName
         flashing = try c.decodeIfPresent(Bool.self, forKey: .flashing) ?? flashing
-        national = (try? c.decodeIfPresent(NationalRules.self, forKey: .national)) ?? national
     }
 }
 

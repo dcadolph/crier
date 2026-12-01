@@ -65,6 +65,8 @@ public final class EmergencyFeed {
     }
     // sensitivity picks which warnings sound. The rest of the watches and warnings become notices.
     public var sensitivity = Sensitivity.phone
+    // abduction keeps Child Abduction Emergency alerts. Off drops them before they sound or show.
+    public var abduction = true
     // onRing runs with the warnings that just arrived, so the app can sound and flash once per warning. An update
     // to a warning that already rang does not ring again.
     @ObservationIgnored public var onRing: (([WeatherAlert]) -> Void)?
@@ -174,7 +176,8 @@ public final class EmergencyFeed {
             return
         }
         switch read {
-        case .success(let all):
+        case .success(let read):
+            let all = abduction ? read : read.filter { $0.event != Emergency.abduction }
             alerts = Emergency.active(all, now: now, sensitivity: sensitivity, heard: heard)
             notices = Emergency.notices(all, now: now, sensitivity: sensitivity, heard: heard)
             failure = nil
@@ -185,7 +188,7 @@ public final class EmergencyFeed {
             failure = nil
             outside = true
         case .failure(let error):
-            let known = alerts + notices
+            let known = (alerts + notices).filter { abduction || $0.event != Emergency.abduction }
             alerts = Emergency.active(known, now: now, sensitivity: sensitivity, heard: heard)
             notices = Emergency.notices(known, now: now, sensitivity: sensitivity, heard: heard)
             failure = News.reason(error)
