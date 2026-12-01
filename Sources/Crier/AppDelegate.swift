@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     // dock puts Crier in the Dock while a window is open, or always when the reader keeps it there.
     private var dock: DockSwitch?
+    // mainMenu answers the menus Crier shows while it is in the Dock.
+    private var mainMenu: MainMenu?
     // pending is a refresh waiting for the reader to stop editing feeds or follows.
     private var pending: Task<Void, Never>?
     #if CRIER_MEASURE
@@ -87,6 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.dock = dock
         let newsWindow = NewsWindow(store: store, news: news, dock: dock)
         self.newsWindow = newsWindow
+        let mainMenu = MainMenu(
+            store: store, news: news, openNews: { [weak newsWindow] in newsWindow?.show() },
+            openSettings: { [weak self] in self?.showSettings() })
+        mainMenu.install()
+        self.mainMenu = mainMenu
         let statusItem = StatusItemController(
             store: store, news: news, openNews: { [weak newsWindow] in newsWindow?.show() },
             openSettings: { [weak self] in self?.showSettings() })
