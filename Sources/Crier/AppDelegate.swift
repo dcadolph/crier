@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var newsWindow: NewsWindow?
     // settingsWindow is created on first open and reused.
     private var settingsWindow: NSWindow?
+    // dock puts Crier in the Dock while a window is open, or always when the reader keeps it there.
+    private var dock: DockSwitch?
     // pending is a refresh waiting for the reader to stop editing feeds or follows.
     private var pending: Task<Void, Never>?
     #if CRIER_MEASURE
@@ -58,7 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         static let national = false
     #endif
 
-    // applicationDidFinishLaunching starts reading the news, draws the ticker, and adds the bell.
+    // applicationDidFinishLaunching starts reading the news, draws the ticker, adds the bell and the menus, and opens
+    // the window unless Crier started at login. Crier starts as a Dock app, so a launch the reader makes comes to the
+    // front with its menus, and leaves the Dock here when no window opened and the reader does not keep it there.
     func applicationDidFinishLaunching(_ notification: Notification) {
         loginItem.configureOnFirstLaunch()
         let news = News(settings: store.settings)
@@ -79,7 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.news = news
         self.notifier = notifier
-        let newsWindow = NewsWindow(store: store, news: news)
+        let dock = DockSwitch(store: store)
+        self.dock = dock
+        let newsWindow = NewsWindow(store: store, news: news, dock: dock)
         self.newsWindow = newsWindow
         let statusItem = StatusItemController(
             store: store, news: news, openNews: { [weak newsWindow] in newsWindow?.show() },
@@ -97,6 +103,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil, suspensionBehavior: .deliverImmediately
         )
         news.start()
+        if !Launch.background(NSAppleEventManager.shared().currentAppleEvent) {
+            newsWindow.show()
+        }
+        dock.update()
     }
 
     // themeLookChanged takes a theme look from a Mac-wide theme switch, or clears it on an empty message. Delivery
@@ -136,9 +146,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    // settingsChanged hands the settings to the news and reads the feeds again shortly after the feeds,
-    // follows, or alert rules change.
+    // settingsChanged moves Crier in or out of the Dock, hands the settings to the news, and reads the feeds again
+    // shortly after the feeds, follows, or alert rules change.
     private func settingsChanged(from old: CrierKit.Settings) {
+        if old.keepInDock != store.settings.keepInDock {
+            dock?.update()
+        }
         guard let news else {
             return
         }
@@ -299,7 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow = window
         }
         loginItem.refresh()
-        NSApp.activate()
+        dock?.opening()
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 }

@@ -81,7 +81,8 @@ final class TickerPanels: NSObject {
 }
 
 // TickerPanel is a clear panel at status bar level on every space that holds the ticker. It takes the mouse,
-// so hovering holds the ticker and a click opens a headline, but it never takes keyboard focus.
+// so hovering holds the ticker and a click opens a headline, but it never takes keyboard focus, and it stays up when
+// Crier hides.
 @MainActor
 final class TickerPanel: NSPanel {
     // host draws the ticker.
@@ -97,6 +98,7 @@ final class TickerPanel: NSPanel {
         hasShadow = false
         level = .statusBar
         isReleasedWhenClosed = false
+        canHide = false
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         contentView = host
     }

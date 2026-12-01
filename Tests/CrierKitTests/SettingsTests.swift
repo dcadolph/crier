@@ -15,6 +15,7 @@ struct SettingsTests {
     @Test func emptyDecodesDefaults() throws {
         #expect(try decode("{}") == CrierKit.Settings())
         #expect(CrierKit.Settings().fill)
+        #expect(!CrierKit.Settings().keepInDock)
     }
 
     // partialKeepsChoices keeps stored choices, defaults the rest, and skips an unknown place, look, topic, or
@@ -36,6 +37,7 @@ struct SettingsTests {
         #expect(!settings.fill)
         #expect(settings.menuRoom == 900)
         #expect(settings.follows == Follow.defaults)
+        #expect(!settings.keepInDock)
     }
 
     // roundTrip stores and reads back every field.
@@ -53,6 +55,7 @@ struct SettingsTests {
         settings.menuRoom = 640
         settings.interest[.games] = .more
         settings.interest[.sports] = .off
+        settings.keepInDock = true
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(CrierKit.Settings.self, from: data) == settings)
     }

@@ -281,6 +281,9 @@ public struct Settings: Codable, Sendable, Equatable {
     public var alerts = AlertRules()
     // emergency holds the emergency mode choices.
     public var emergency = EmergencyRules()
+    // keepInDock keeps Crier in the Dock and the app switcher with no window open. Off, Crier shows there only while
+    // one of its windows is open.
+    public var keepInDock = false
 
     // init builds the default settings.
     public init() {}
@@ -320,7 +323,7 @@ extension Settings {
     private enum CodingKeys: String, CodingKey {
         case tickerOn, place, width, offset, speed, allDisplays, interest, follows, feeds, refreshMinutes, alerts
         case disabledSources, tickerColor, look, customLook, rotationSeconds, position, fill, menuRoom
-        case emergency
+        case emergency, keepInDock
     }
 
     // init decodes the stored fields and defaults the missing ones.
@@ -353,6 +356,7 @@ extension Settings {
         fill = try c.decodeIfPresent(Bool.self, forKey: .fill) ?? fill
         menuRoom = try c.decodeIfPresent(Double.self, forKey: .menuRoom) ?? menuRoom
         emergency = (try? c.decodeIfPresent(EmergencyRules.self, forKey: .emergency)) ?? emergency
+        keepInDock = try c.decodeIfPresent(Bool.self, forKey: .keepInDock) ?? keepInDock
     }
 
     // encode stores every field, with interest keyed by topic name.
@@ -379,5 +383,6 @@ extension Settings {
         try c.encode(fill, forKey: .fill)
         try c.encode(menuRoom, forKey: .menuRoom)
         try c.encode(emergency, forKey: .emergency)
+        try c.encode(keepInDock, forKey: .keepInDock)
     }
 }
