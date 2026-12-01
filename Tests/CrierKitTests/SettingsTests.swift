@@ -147,11 +147,15 @@ struct SettingsTests {
         #expect(Follow(name: "Giants", query: "").source == nil)
     }
 
-    // emergencyKeepsChoices keeps stored emergency choices, defaults the rest, and skips an unknown mode.
+    // emergencyKeepsChoices keeps stored emergency choices, defaults the rest, and skips an unknown mode. A new
+    // reader starts with warnings off and AMBER alerts on.
     @Test func emergencyKeepsChoices() throws {
-        #expect(CrierKit.Settings().emergency.mode == .local)
+        #expect(CrierKit.Settings().emergency.mode == .off)
+        #expect(CrierKit.Settings().emergency.abduction)
         let settings = try decode(#"{"emergency": {"mode": "loud", "zip": "10001", "sound": false}}"#)
-        #expect(settings.emergency.mode == .local)
+        #expect(settings.emergency.mode == .off)
+        #expect(try decode(#"{"emergency": {"mode": "local"}}"#).emergency.mode == .local)
+        #expect(settings.emergency.abduction)
         #expect(settings.emergency.sensitivity == .phone)
         #expect(settings.emergency.soundName == "Sosumi")
         #expect(try decode(#"{"emergency": {"soundName": "Glass"}}"#).emergency.soundName == "Glass")
@@ -160,9 +164,9 @@ struct SettingsTests {
         #expect(settings.emergency.zip == "10001")
         #expect(!settings.emergency.sound)
         #expect(settings.emergency.flashing)
-        #expect(settings.emergency.national == NationalRules())
         var changed = CrierKit.Settings()
-        changed.emergency.mode = .localAndNational
+        changed.emergency.mode = .local
+        changed.emergency.abduction = false
         changed.emergency.flashing = false
         changed.emergency.sensitivity = .tornadoAndCivil
         changed.emergency.soundName = "Submarine"

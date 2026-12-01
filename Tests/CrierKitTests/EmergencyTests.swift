@@ -13,8 +13,7 @@ func recorded(_ name: String) throws -> Data {
     return try Data(contentsOf: url)
 }
 
-// EmergencyTests covers decoding Weather Service alerts, the emergency rule, ringing once per warning, and the
-// national tiers.
+// EmergencyTests covers decoding Weather Service alerts, the emergency rule, and ringing once per warning.
 struct EmergencyTests {
     // alerts decodes the recorded alerts.
     private func alerts() throws -> [WeatherAlert] {
@@ -196,47 +195,6 @@ struct EmergencyTests {
         #expect(Emergency.active([tornado, update, cancel], now: cancel.sent).isEmpty)
         let open = WeatherAlert(id: "o", event: "Tornado Warning", sent: noon)
         #expect(Emergency.active([open, tornado, update, cancel], now: cancel.sent) == [open])
-    }
-
-    // tierCountsOutletsAndPhrases turns a wide story red, and sounds only for a top tier phrase.
-    @Test func tierCountsOutletsAndPhrases() {
-        let rules = NationalRules()
-        #expect(Emergency.tier(headline("Senate passes sweeping budget bill", outlets: 12), rules: rules) == .red)
-        #expect(Emergency.tier(headline("Senate passes sweeping budget bill", outlets: 11), rules: rules) == .none)
-        #expect(Emergency.tier(headline("U.S. Declares War on Rival Power", outlets: 12), rules: rules) == .top)
-        #expect(Emergency.tier(headline("President declares a national emergency", outlets: 6), rules: rules) == .none)
-        #expect(Emergency.tier(headline("Warlords declares warming truce", outlets: 12), rules: rules) == .red)
-    }
-
-    // nationalLoudestFirst keeps fresh red and top stories, loudest first, and drops stale and small ones.
-    @Test func nationalLoudestFirst() {
-        let rules = NationalRules()
-        let red = headline("Senate passes sweeping budget bill", outlets: 12)
-        let top = headline("Congress declares war after attack", outlets: 12)
-        let small = headline("Mayor opens new library branch", outlets: 3)
-        let stale = headline("Nation declares martial law overnight", outlets: 14, hoursAgo: 4)
-        let picked = Emergency.national([red, small, stale, top], rules: rules, now: noon)
-        #expect(picked.map(\.0) == [top, red])
-        #expect(picked.map(\.1) == [.top, .red])
-    }
-
-    // outletsWithinWindow counts only the outlets that carried a story within the window after its first report.
-    @Test func outletsWithinWindow() {
-        let early = (0..<4).map { story("Bridge collapses in the city", outlet: "Early \($0)", hoursAgo: 3) }
-        let late = (0..<4).map { story("Bridge collapses in the city", outlet: "Late \($0)", hoursAgo: 1) }
-        let undated = story("Bridge collapses in the city", outlet: "Undated", hoursAgo: nil)
-        let all = early + late + [undated]
-        let event = Headline(lead: all[0], stories: all, outlets: all.map(\.outlet).sorted(), keywords: [])
-        #expect(Emergency.outletsWithin(event, window: 3600) == 4)
-        #expect(Emergency.outletsWithin(event, window: 7200) == 8)
-    }
-
-    // outletsWithinFoldsNames counts a newsroom once under the names its feeds give it.
-    @Test func outletsWithinFoldsNames() {
-        let names = ["BBC", "BBC News", "ABC News", "ABC News - Breaking News, Latest News and Videos", "Space.com"]
-        let all = names.map { story("Bridge collapses in the city", outlet: $0, hoursAgo: 1) }
-        let event = Headline(lead: all[0], stories: all, outlets: names.sorted(), keywords: [])
-        #expect(Emergency.outletsWithin(event, window: 3600) == 3)
     }
 
     // spotMeters measures the distance between spots: zero to itself, about 111 kilometers for a degree of latitude,

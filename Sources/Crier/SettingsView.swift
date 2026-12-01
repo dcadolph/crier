@@ -372,8 +372,8 @@ struct SettingsView: View {
     // emergencyPage sets which emergencies interrupt, the reader's area, and how loudly.
     private var emergencyPage: some View {
         Form {
-            Picker("Emergency mode", selection: mode) {
-                ForEach(EmergencyMode.choices(national: AppDelegate.national), id: \.self) { mode in
+            Picker("Emergency mode", selection: $store.settings.emergency.mode) {
+                ForEach(EmergencyMode.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
                 }
             }
@@ -395,6 +395,8 @@ struct SettingsView: View {
                     }
                 }
                 .help("Every other watch and warning for your area shows as the quiet orange line.")
+                Toggle("Child abduction (AMBER) alerts", isOn: $store.settings.emergency.abduction)
+                    .help("AMBER alerts cover a whole state. Turn them off as you can on a phone.")
                 Toggle("Play the emergency sound", isOn: $store.settings.emergency.sound)
                     .help(
                         "Crier plays its own sound for the top tier, even when notification sounds are off. A muted "
@@ -438,26 +440,11 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    // mode is the emergency mode as the picker shows it. Builds without the national tier show a stored national
-    // mode as local, the way they run it.
-    private var mode: Binding<EmergencyMode> {
-        Binding(
-            get: { store.settings.emergency.mode.effective(national: AppDelegate.national) },
-            set: { store.settings.emergency.mode = $0 })
-    }
-
     // footerText explains what interrupts, what Crier cannot catch, and where the location goes.
     private var footerText: String {
-        var text =
-            "Life-safety warnings for your area, such as a tornado warning, turn the ticker red, flash it, and "
+        "Life-safety warnings for your area, such as a tornado warning, turn the ticker red, flash it, and "
             + "play a sound, even in quiet hours. Watches and ordinary warnings, such as a flood watch, show "
             + "as a quiet orange line with no sound. Advisories and statements never show."
-        if AppDelegate.national {
-            text +=
-                " National breaking news far bigger than major turns the ticker red without a sound, and only "
-                + "wars, declared national emergencies, martial law, and nuclear attacks sound."
-        }
-        return text
             + "\n\nNot every alert a phone gets reaches Crier, and Crier checks only while this Mac is awake and "
             + "online. Crier sends your approximate location to the National Weather Service to ask for warnings "
             + "where you are. A typed ZIP code goes to Apple to find its center."

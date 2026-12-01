@@ -47,20 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainMenu: MainMenu?
     // pending is a refresh waiting for the reader to stop editing feeds or follows.
     private var pending: Task<Void, Never>?
-    #if CRIER_MEASURE
-        // measureLog records the biggest headlines of every refresh, in measuring builds only.
-        private let measureLog = MeasureLog()
-    #endif
 
     // settle is how long after the last feed or follow edit the news is read again.
     static let settle = Duration.seconds(1.5)
-    // national reports whether this build offers the national emergency tier. Only measuring builds do, since the
-    // outlet counts it rings at are not measured yet. Other builds run a stored national mode as local.
-    #if CRIER_MEASURE
-        static let national = true
-    #else
-        static let national = false
-    #endif
 
     // applicationDidFinishLaunching starts reading the news, draws the ticker, adds the bell and the menus, and opens
     // the window unless Crier started at login. Crier starts as a Dock app, so a launch the reader makes comes to the
@@ -71,14 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifier = Notifier(store: store)
         let siren = Siren(store: store, notifier: notifier)
         self.siren = siren
-        news.onRefresh = { [weak self, weak notifier] headlines, first in
+        news.onRefresh = { [weak notifier] headlines, first in
             notifier?.handle(headlines, first: first)
-            if self?.store.settings.emergency.mode.effective(national: Self.national) == .localAndNational {
-                self?.siren?.read(headlines, first: first)
-            }
-            #if CRIER_MEASURE
-                self?.measure(headlines)
-            #endif
         }
         store.onChange { [weak self] old in
             self?.settingsChanged(from: old)
@@ -134,16 +117,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
-        }
-    #endif
-
-    #if CRIER_MEASURE
-        // measure hands the refresh's biggest headlines to the measuring log.
-        private func measure(_ headlines: [Headline]) {
-            let settings = store.settings
-            let records = Measure.records(
-                headlines, rules: settings.emergency.national, feeds: settings.sources.count, at: Date())
-            Task { [measureLog] in await measureLog.record(records) }
         }
     #endif
 
@@ -213,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         watchAlarm(siren: siren, statusItem: statusItem)
         feed.sensitivity = store.settings.emergency.sensitivity
+        feed.abduction = store.settings.emergency.abduction
         if store.settings.emergency.mode != .off {
             locator.locate(zip: store.settings.emergency.zip)
             feed.start()
@@ -265,11 +239,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // emergencySettingsChanged starts or stops polling when emergency mode turns on or off, checks again when the
-    // sensitivity changes, and looks up the area again shortly after the ZIP code stops changing. Turning the mode
+    // sensitivity or the abduction switch changes, and looks up the area again shortly after the ZIP code stops changing. Turning the mode
     // off also drops a ZIP code lookup still waiting, so nothing is looked up or checked while it is off.
     private func emergencySettingsChanged(from old: EmergencyRules, to new: EmergencyRules) {
-        if new.sensitivity != old.sensitivity {
+        if new.sensitivity != old.sensitivity || new.abduction != old.abduction {
             feed.sensitivity = new.sensitivity
+            feed.abduction = new.abduction
             if new.mode != .off, old.mode != .off {
                 Task { await feed.check() }
             }
@@ -286,11 +261,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             locator.locate(zip: new.zip)
             feed.start()
             return
-        }
-        if new.mode.effective(national: Self.national) == .local,
-            old.mode.effective(national: Self.national) == .localAndNational
-        {
-            siren?.read([], first: true)
         }
         guard new.mode != .off, new.zip != old.zip else {
             return

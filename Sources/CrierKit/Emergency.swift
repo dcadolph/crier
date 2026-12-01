@@ -234,8 +234,6 @@ public enum Tier: Int, Sendable, Comparable {
     case none
     // orange pins a quiet line for a watch or an ordinary warning, with no sound and no flashing.
     case orange
-    // red turns the ticker red, with no sound and no flashing.
-    case red
     // top turns the ticker red, flashes it, and plays the emergency sound.
     case top
 
@@ -245,16 +243,19 @@ public enum Tier: Int, Sendable, Comparable {
     }
 }
 
-// Emergency decides which Weather Service alerts and which national stories count as emergencies.
+// Emergency decides which Weather Service alerts count as emergencies.
 public enum Emergency {
     // lifeSafety are the events that always count, even when the Weather Service rates them lower or does not
     // send them to phones. They are the warnings that tell people to act now to stay alive.
     public static let lifeSafety: Set<String> = [
         "Tornado Warning", "Extreme Wind Warning", "Tsunami Warning", "Civil Danger Warning",
         "Civil Emergency Message", "Shelter In Place Warning", "Evacuation Immediate", "Law Enforcement Warning",
-        "Child Abduction Emergency", "Nuclear Power Plant Warning", "Radiological Hazard Warning",
-        "Hazardous Materials Warning", "Earthquake Warning",
+        abduction, "Nuclear Power Plant Warning", "Radiological Hazard Warning", "Hazardous Materials Warning",
+        "Earthquake Warning",
     ]
+
+    // abduction is the AMBER alert event, which the reader can switch off as on a phone.
+    public static let abduction = "Child Abduction Emergency"
 
     // civil are the tornado and civil emergency events, the only ones that sound at the narrowest sensitivity.
     public static let civil: Set<String> = [
@@ -405,87 +406,4 @@ public enum Emergency {
     static func catastrophicMark(_ key: String) -> String {
         "CATASTROPHIC " + key
     }
-
-    // tier returns how loudly a national headline interrupts. A story first has to reach red's outlet count
-    // within the window. It reaches the top tier when it also reaches the top count and one of its titles
-    // carries a top tier phrase.
-    public static func tier(_ headline: Headline, rules: NationalRules) -> Tier {
-        let outlets = outletsWithin(headline, window: rules.window)
-        guard outlets >= rules.redOutlets else {
-            return .none
-        }
-        if outlets >= rules.topOutlets, topPhrase(headline, rules: rules) != nil {
-            return .top
-        }
-        return .red
-    }
-
-    // national returns the fresh headlines that reach the red tier or higher, loudest first, each with its tier. A
-    // headline stays an emergency for the rules' span after its first report.
-    public static func national(_ headlines: [Headline], rules: NationalRules, now: Date) -> [(Headline, Tier)] {
-        let picked = headlines.compactMap { headline -> (Headline, Tier)? in
-            guard let first = headline.first, now.timeIntervalSince(first) < rules.span else {
-                return nil
-            }
-            let tier = tier(headline, rules: rules)
-            return tier == .none ? nil : (headline, tier)
-        }
-        return picked.enumerated().sorted { a, b in
-            a.element.1 != b.element.1 ? a.element.1 > b.element.1 : a.offset < b.offset
-        }.map(\.element)
-    }
-
-    // outletsWithin counts the distinct outlets that carried a headline within the window after its first
-    // story, folding names as Coverage.outletKey does. Stories without a publish date do not count, since their
-    // timing is unknown.
-    public static func outletsWithin(_ headline: Headline, window: TimeInterval) -> Int {
-        guard let first = headline.first else {
-            return 0
-        }
-        let early = headline.stories.filter { story in
-            story.published.map { $0.timeIntervalSince(first) <= window } ?? false
-        }
-        return Set(early.map { Coverage.outletKey($0.outlet) }).count
-    }
-
-    // topPhrase returns the first top tier phrase found in any of a headline's titles, or nil.
-    public static func topPhrase(_ headline: Headline, rules: NationalRules) -> String? {
-        let titles = headline.stories.map { fold($0.title) }
-        return rules.phrases.first { phrase in titles.contains { $0.contains(phrase) } }
-    }
-
-    // fold lowercases a title, drops apostrophes, and turns every run of other punctuation into one space, so
-    // "U.S. declares war" and "U.S. Declares War" read alike.
-    static func fold(_ title: String) -> String {
-        let lowered = title.lowercased().replacingOccurrences(of: "'", with: "")
-            .replacingOccurrences(of: "\u{2019}", with: "")
-        let words = lowered.split { !$0.isLetter && !$0.isNumber }
-        return " " + words.joined(separator: " ") + " "
-    }
-}
-
-// NationalRules decides when a national story counts as an emergency. The outlet counts are starting values
-// that still need measuring on live feeds before the national tier is offered in settings.
-public struct NationalRules: Codable, Sendable, Equatable {
-    // redOutlets is how many separate outlets must carry a story within the window to turn the ticker red.
-    public var redOutlets = 12
-    // topOutlets is how many separate outlets must carry a top tier story within the window to sound.
-    public var topOutlets = 12
-    // window is how soon after a story's first report the outlets must carry it.
-    public var window: TimeInterval = 3600
-    // span is how long after its first report a story stays an emergency.
-    public var span: TimeInterval = 3 * 3600
-    // phrases mark a story as top tier. Each is folded as Emergency.fold folds titles, with a space on each end
-    // so it matches whole words.
-    public var phrases = NationalRules.defaultPhrases
-
-    // defaultPhrases are the top tier phrases: wars, declared national emergencies, martial law, and nuclear
-    // attacks.
-    public static let defaultPhrases = [
-        " declares war ", " declared war ", " declaration of war ", " national emergency ", " martial law ",
-        " nuclear attack ", " nuclear strike ", " nuclear detonation ", " nuclear explosion ",
-    ]
-
-    // init builds the starting rules.
-    public init() {}
 }

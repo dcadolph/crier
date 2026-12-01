@@ -4,7 +4,7 @@ import Testing
 @testable import CrierKit
 
 // EmergencyFeedRecoveryTests covers the feed's gates and dead states: checks before start and after stop, a spot
-// outside the Weather Service's area, the status line, the spot description over water, and the mode choices.
+// outside the Weather Service's area, the status line, the spot description over water, and the AMBER switch.
 @MainActor
 struct EmergencyFeedRecoveryTests {
     // Answer holds the next response, a failure status, or a fetch held until it is opened.
@@ -170,13 +170,27 @@ struct EmergencyFeedRecoveryTests {
                 == "https://api.weather.gov/points/30.267,-97.743")
     }
 
-    // modeChoicesHideNational leaves the national mode out of the choices and runs it as local unless the build
-    // offers it.
-    @Test func modeChoicesHideNational() {
-        #expect(EmergencyMode.choices(national: false) == [.off, .local])
-        #expect(EmergencyMode.choices(national: true) == [.off, .local, .localAndNational])
-        #expect(EmergencyMode.localAndNational.effective(national: false) == .local)
-        #expect(EmergencyMode.localAndNational.effective(national: true) == .localAndNational)
-        #expect(EmergencyMode.off.effective(national: false) == .off)
+    // abductionOffDropsAmberAlerts keeps a Child Abduction Emergency while the switch is on, and drops it from
+    // both the warnings and the notices once the switch is off.
+    @Test func abductionOffDropsAmberAlerts() async throws {
+        let answer = Answer()
+        answer.data = Data(
+            #"""
+            {"features": [{"properties": {"id": "amber", "event": "Child Abduction Emergency", "status": "Actual",
+              "messageType": "Alert", "severity": "Severe", "urgency": "Immediate", "areaDesc": "California",
+              "sent": "2026-11-18T11:30:00Z", "ends": "2026-11-18T15:00:00Z"}}]}
+            """#.utf8)
+        let feed = feed(answer)
+        var rung = 0
+        feed.onRing = { _ in rung += 1 }
+        feed.running = true
+        await feed.check(now: noon)
+        #expect(feed.alerts.map(\.id) == ["amber"])
+        #expect(rung == 1)
+        feed.abduction = false
+        await feed.check(now: noon)
+        #expect(feed.alerts.isEmpty)
+        #expect(feed.notices.isEmpty)
+        #expect(rung == 1)
     }
 }

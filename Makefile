@@ -9,8 +9,7 @@ ZIP ?= .build/Crier.zip
 DMG ?= .build/Crier.dmg
 DMGBUILD ?= dmgbuild
 FORMAT_PATHS := Package.swift Sources Tests
-# SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_MEASURE and CRIER_DRILL, and releases
-# never do.
+# SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_DRILL, and releases never do.
 SWIFT_FLAGS ?=
 
 ICON := art/app-icon.png
@@ -56,9 +55,9 @@ zip: app
 	rm -f $(ZIP)
 	ditto -c -k --keepParent $(APP) $(ZIP)
 
-# dmg refuses a dev build, since make dev writes the same app with the measuring log and the tornado drill.
+# dmg refuses a dev build, since make dev writes the same app with the tornado drill.
 dmg:
-	@if strings $(APP)/Contents/MacOS/Crier | grep -q -e "Crier drill" -e "measuring log failed"; then \
+	@if strings $(APP)/Contents/MacOS/Crier | grep -q -e "Crier drill"; then \
 		echo "$(APP) is a dev build. Run make app first."; exit 1; \
 	fi
 	rm -f $(DMG)
@@ -69,10 +68,9 @@ run: app
 	-pkill -x Crier
 	open $(APP)
 
-# dev builds and launches the dev app with the measuring log, which writes the biggest headlines of every refresh to
-# ~/Library/Application Support/Crier/measure, and the Run Tornado Drill item in the bell menu.
+# dev builds and launches the dev app with the Run Tornado Drill item in the bell menu.
 dev:
-	$(MAKE) app SWIFT_FLAGS="-Xswiftc -DCRIER_MEASURE -Xswiftc -DCRIER_DRILL"
+	$(MAKE) app SWIFT_FLAGS="-Xswiftc -DCRIER_DRILL"
 	-pkill -x Crier
 	open $(APP)
 
