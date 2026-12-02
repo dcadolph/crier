@@ -12,17 +12,41 @@ FORMAT_PATHS := Package.swift Sources Tests
 # SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_DRILL, and releases never do.
 SWIFT_FLAGS ?=
 
+# STORE=1 compiles the Mac App Store flavor, in its own scratch path so it never mixes with direct builds.
+STORE ?=
+STORE_SCRATCH_PATH := .build/store-scratch
+STORE_FLAGS := -Xswiftc -DCRIER_STORE --scratch-path $(STORE_SCRATCH_PATH)
+BUILD_FLAGS := -Xswiftc -warnings-as-errors $(SWIFT_FLAGS) $(if $(STORE),$(STORE_FLAGS)) $(ARCH_FLAGS)
+# The Mac App Store build signs with the personal team's Apple Distribution identity and wraps the app in an
+# installer package for upload. PROFILE is the downloaded Mac App Store Connect provisioning profile, and
+# STORE_BUILD is the build number, which must rise with every upload.
+TEAM_ID := U7L4P2YHWJ
+BUNDLE_ID := com.dcadolph.crier
+STORE_SIGN_ID ?= Apple Distribution: Douglas Adolph ($(TEAM_ID))
+INSTALLER_ID ?= 3rd Party Mac Developer Installer: Douglas Adolph ($(TEAM_ID))
+PROFILE ?=
+STORE_BUILD ?=
+PKG ?= .build/Crier.pkg
+STORE_APP := .build/store/Crier.app
+SANDBOX_APP := .build/sandbox/Crier.app
+STORE_ENTITLEMENTS := Crier-store.entitlements
+SIGNED_ENTITLEMENTS := .build/store/Crier.entitlements
+PROFILE_PLIST := .build/store/profile.plist
+
 ICON := art/app-icon.png
 ICONSET := .build/AppIcon.iconset
 ICNS := .build/AppIcon.icns
 
-.PHONY: build test lint format app zip dmg run dev clean
+.PHONY: build test test-store lint format app zip dmg run dev sandbox store-check store-preflight appstore clean
 
 build:
 	swift build -Xswiftc -warnings-as-errors
 
 test: build
 	swift test -Xswiftc -warnings-as-errors
+
+test-store:
+	swift test -Xswiftc -warnings-as-errors $(STORE_FLAGS)
 
 lint:
 	xcrun swift-format lint --strict --recursive $(FORMAT_PATHS)
@@ -40,11 +64,10 @@ $(ICNS): $(ICON)
 	iconutil -c icns $(ICONSET) -o $(ICNS)
 
 app: $(ICNS)
-	swift build -c release -Xswiftc -warnings-as-errors $(SWIFT_FLAGS) $(ARCH_FLAGS)
+	swift build -c release $(BUILD_FLAGS)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	cp "$$(swift build -c release -Xswiftc -warnings-as-errors $(SWIFT_FLAGS) $(ARCH_FLAGS) --show-bin-path)/Crier" \
-		$(APP)/Contents/MacOS/Crier
+	cp "$$(swift build -c release $(BUILD_FLAGS) --show-bin-path)/Crier" $(APP)/Contents/MacOS/Crier
 	cp Sources/Crier/Info.plist $(APP)/Contents/Info.plist
 	cp $(ICNS) $(APP)/Contents/Resources/AppIcon.icns
 	cp art/glyph.png art/glyph@2x.png art/bell.png $(APP)/Contents/Resources/
@@ -73,6 +96,48 @@ dev:
 	$(MAKE) app SWIFT_FLAGS="-Xswiftc -DCRIER_DRILL"
 	-pkill -x Crier
 	open $(APP)
+
+# sandbox builds the store flavor under the store's sandbox, without the store's signature, so it can run here.
+sandbox:
+	$(MAKE) app APP=$(SANDBOX_APP) STORE=1
+	$(MAKE) store-check APP=$(SANDBOX_APP)
+	codesign --force --options runtime $(TIMESTAMP) --entitlements $(STORE_ENTITLEMENTS) --sign "$(SIGN_ID)" \
+		$(SANDBOX_APP)
+
+# store-check refuses a binary that still asks for Accessibility or carries the drill.
+store-check:
+	@! strings $(APP)/Contents/MacOS/Crier | grep -q -E 'AXIsProcessTrusted|Allow Accessibility|Crier drill' \
+		|| { echo "$(APP) still asks for Accessibility or carries the drill" >&2; exit 1; }
+
+# store-preflight refuses a certificate or profile from outside the personal team before anything is built.
+store-preflight:
+	@test -n "$(PROFILE)" || { echo "PROFILE=<path to the Mac App Store Connect .provisionprofile> is required" >&2; exit 1; }
+	@test -n "$(STORE_BUILD)" || { echo "STORE_BUILD=<number above the last upload> is required" >&2; exit 1; }
+	@for id in "$(STORE_SIGN_ID)" "$(INSTALLER_ID)"; do \
+		security find-certificate -c "$$id" -p | openssl x509 -noout -subject 2>/dev/null | grep -q "OU *= *$(TEAM_ID)" \
+			|| { echo "$$id is not a certificate of team $(TEAM_ID)" >&2; exit 1; }; \
+	done
+	@mkdir -p $(dir $(PROFILE_PLIST))
+	@security cms -D -i "$(PROFILE)" > $(PROFILE_PLIST)
+	@test "$$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' $(PROFILE_PLIST))" = "$(TEAM_ID).$(BUNDLE_ID)" \
+		|| { echo "$(PROFILE) is not a profile for $(TEAM_ID).$(BUNDLE_ID)" >&2; exit 1; }
+
+appstore: store-preflight
+	$(MAKE) app APP=$(STORE_APP) STORE=1 SIGN_ID=- ARCHS="arm64 x86_64"
+	$(MAKE) store-check APP=$(STORE_APP)
+	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(STORE_BUILD)" $(STORE_APP)/Contents/Info.plist
+	cp "$(PROFILE)" $(STORE_APP)/Contents/embedded.provisionprofile
+	# App Store processing refuses any file with the quarantine attribute a downloaded profile carries.
+	xattr -cr $(STORE_APP)
+	cp $(STORE_ENTITLEMENTS) $(SIGNED_ENTITLEMENTS)
+	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $(TEAM_ID).$(BUNDLE_ID)" $(SIGNED_ENTITLEMENTS)
+	/usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $(TEAM_ID)" $(SIGNED_ENTITLEMENTS)
+	codesign --force --options runtime --timestamp --entitlements $(SIGNED_ENTITLEMENTS) \
+		--sign "$(STORE_SIGN_ID)" $(STORE_APP)
+	@codesign -dv $(STORE_APP) 2>&1 | grep -q "TeamIdentifier=$(TEAM_ID)" \
+		|| { echo "$(STORE_APP) is not signed by team $(TEAM_ID)" >&2; exit 1; }
+	rm -f $(PKG)
+	productbuild --component $(STORE_APP) /Applications --sign "$(INSTALLER_ID)" $(PKG)
 
 clean:
 	rm -rf .build
