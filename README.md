@@ -4,6 +4,10 @@
 
 # Crier
 
+https://github.com/user-attachments/assets/5c3e4bff-cc01-4dbb-a4fb-9a95f9ef5ffc
+
+<p align="center"><sub>The video starts muted. Tap the speaker icon for sound. More at <a href="https://douglasadolph.com/crier/">douglasadolph.com/crier</a>.</sub></p>
+
 Crier is a quiet news ticker for the macOS menu bar. Headlines scroll in the bar's empty middle, or in a
 thin strip just below it, and a notification arrives only when a story is truly major.
 
@@ -54,7 +58,7 @@ Hover over the ticker to hold it still, both sides at once when it is split. Cli
 
 ## Install
 
-Crier needs macOS 14 or later. With Homebrew:
+Crier needs macOS 14 or later, and it is coming soon to the Mac App Store. With Homebrew:
 
 ```sh
 brew install --cask dcadolph/tap/crier
@@ -148,6 +152,9 @@ The news engine and its SwiftUI views live in the `CrierKit` library, so another
 ticker and news band. Add this package as a dependency and use `News`, `TickerView`, `NewsBand`, and
 `HeadlineList`. The cards, their rotation, the progress line, and the ticker all come from CrierKit. A
 host app hands in its own colors, and the band takes them on.
+
+A step-by-step guide with a 50 second video is at
+[douglasadolph.com/crier/kit](https://douglasadolph.com/crier/kit/).
 
 The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, saved
 stories, and table layout. `SavedStories` keeps the saved stories in a JSON file the host names, or in memory
