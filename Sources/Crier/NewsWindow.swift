@@ -181,6 +181,8 @@ struct NewsWindowView: View {
                 shelf
             }
         }
+        // The window draws its selection and sidebar icons in Crier's own gold, not the Mac's accent color.
+        .tint(BandTheme.gold)
         .onChange(of: desk.searches) {
             searching = true
         }
