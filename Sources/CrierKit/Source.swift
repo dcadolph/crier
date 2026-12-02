@@ -245,11 +245,4 @@ public struct Follow: Codable, Sendable, Hashable, Identifiable {
         }
         return !Self.junk.contains { lower.contains($0) }
     }
-
-    // defaults are the follows a new install starts with.
-    public static let defaults: [Follow] = [
-        Follow(name: "49ers", query: "\"San Francisco 49ers\""),
-        Follow(name: "Giants", query: "\"San Francisco Giants\""),
-        Follow(name: "Austin FC", query: "\"Austin FC\""),
-    ]
 }

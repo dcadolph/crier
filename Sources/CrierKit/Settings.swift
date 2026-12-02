@@ -248,8 +248,9 @@ public struct Settings: Codable, Sendable, Equatable {
     public var allDisplays = false
     // interest is how much of each topic the reader wants. A topic missing from it counts as normal.
     public var interest = Interest.defaults
-    // follows are the teams and subjects kept in the ticker.
-    public var follows = Follow.defaults
+    // follows are the teams and subjects kept in the ticker. A new install follows nothing until the reader adds
+    // a follow.
+    public var follows: [Follow] = []
     // feeds are the reader's own feeds.
     public var feeds: [CustomFeed] = []
     // refreshMinutes is how often the feeds are read.

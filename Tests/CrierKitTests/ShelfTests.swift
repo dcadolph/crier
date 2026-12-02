@@ -6,14 +6,14 @@ import Testing
 
 // ShelfTests covers the sidebar layout, story rows and search, the time stamps, the coverage order, and feed health.
 struct ShelfTests {
-    // defaultGroups lists the news and the saved stories, every topic not off, each follow, and the feeds.
+    // defaultGroups lists the news and the saved stories, every topic not off, and the feeds. A new install
+    // follows nothing, so it has no Following section.
     @Test func defaultGroups() {
         let groups = Shelf.groups(settings: Settings(), warnings: false)
-        #expect(groups.map(\.title) == ["News", "Topics", "Following", "Crier"])
+        #expect(groups.map(\.title) == ["News", "Topics", "Crier"])
         #expect(groups[0].shelves == [.all, .major, .saved])
         #expect(groups[1].shelves == Topic.choosable.map(Shelf.topic))
-        #expect(groups[2].shelves == [.follow("49ers"), .follow("Giants"), .follow("Austin FC")])
-        #expect(groups[3].shelves == [.sources])
+        #expect(groups[2].shelves == [.sources])
     }
 
     // groupsFollowSettings drops topics turned off and blank follows, and shows the emergency shelf only while a
@@ -130,12 +130,14 @@ struct ShelfTests {
 
     // feedHealth lists failed feeds first, then by topic and name, and names follow searches.
     @Test func feedHealth() {
-        let sources = Settings().sources
+        var settings = Settings()
+        settings.follows = [Follow(name: "NASA", query: "NASA")]
+        let sources = settings.sources
         let list = FeedHealth.list(sources, failures: ["npr": "The Mac is offline.", "ars": "Timed out."])
         #expect(list.count == sources.count)
         #expect(Set(list.prefix(2).map(\.id)) == ["npr", "ars"])
         #expect(list.dropFirst(2).allSatisfy { $0.failure == nil })
-        #expect(list.contains { $0.name == "News search: 49ers" && $0.topic == "Following" })
+        #expect(list.contains { $0.name == "News search: NASA" && $0.topic == "Following" })
         let rest = list.dropFirst(2).map { [$0.topic, $0.name] }
         #expect(rest == rest.sorted { ($0[0], $0[1]) < ($1[0], $1[1]) })
     }

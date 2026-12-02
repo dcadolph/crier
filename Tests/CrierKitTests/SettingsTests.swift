@@ -36,7 +36,7 @@ struct SettingsTests {
         #expect(settings.position == .center)
         #expect(!settings.fill)
         #expect(settings.menuRoom == 900)
-        #expect(settings.follows == Follow.defaults)
+        #expect(settings.follows.isEmpty)
         #expect(!settings.keepInDock)
     }
 
