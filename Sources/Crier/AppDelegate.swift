@@ -283,7 +283,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let host = NSHostingController(
                 rootView: SettingsView(
-                    store: store, news: news, loginItem: loginItem, siren: siren, feed: feed, locator: locator))
+                    store: store, news: news, loginItem: loginItem, siren: siren, feed: feed, locator: locator
+                )
+                .tint(BandTheme.gold))
             let window = NSWindow(contentViewController: host)
             window.title = "Crier Settings"
             window.styleMask = [.titled, .closable]
