@@ -211,6 +211,17 @@ struct NewsWindowView: View {
             VSplitView {
                 VStack(spacing: 0) {
                     searchBar
+                    if case .topic(let topic) = desk.shelf, store.settings.level(topic) == .majorOnly {
+                        Text(
+                            "\(topic.title) is set to Major only, so these stay out of the ticker until one is major. "
+                                + "Change it in Settings under Sources."
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                    }
                     StoryTable(
                         rows: desk.rows, selection: $desk.selection, order: $desk.order, columns: $desk.columns,
                         theme: theme, onOpen: { NSWorkspace.shared.open($0.headline.lead.link) },

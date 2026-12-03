@@ -36,6 +36,7 @@ struct SettingsTests {
         #expect(settings.position == .center)
         #expect(!settings.fill)
         #expect(settings.menuRoom == 900)
+        #expect(settings.itemsRoom == 0)
         #expect(settings.follows.isEmpty)
         #expect(!settings.keepInDock)
     }
@@ -53,6 +54,7 @@ struct SettingsTests {
         settings.position = .leftOfCenter
         settings.fill = false
         settings.menuRoom = 640
+        settings.itemsRoom = 1100
         settings.interest[.games] = .more
         settings.interest[.sports] = .off
         settings.keepInDock = true

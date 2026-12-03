@@ -167,4 +167,26 @@ struct PlacementTests {
         let rect = Room.screenRect(CGRect(x: 2480, y: 0, width: 160, height: 30), mainHeight: 1440)
         #expect(rect == clock)
     }
+
+    // itemsReach keeps room for the leftmost item on each display, not just the bell, and skips items off
+    // every display.
+    @Test func itemsReach() {
+        let main = CGRect(x: 0, y: 0, width: 5120, height: 1440)
+        let side = CGRect(x: 5120, y: 0, width: 1920, height: 1080)
+        let bell = CGRect(x: 4700, y: 1410, width: 30, height: 30)
+        let moorings = CGRect(x: 4308, y: 1410, width: 36, height: 30)
+        let tucked = CGRect(x: -400, y: 1410, width: 30, height: 30)
+        #expect(Room.itemsReach([bell, moorings, tucked], screens: [main, side]) == 812)
+        let sideItem = CGRect(x: 6040, y: 1050, width: 30, height: 30)
+        #expect(Room.itemsReach([bell, sideItem], screens: [main, side]) == 1000)
+        #expect(Room.itemsReach([tucked], screens: [main]) == nil)
+        #expect(Room.itemsReach([], screens: [main]) == nil)
+    }
+
+    // itemsFloor keeps a share of the display when the setting is automatic, and the setting otherwise.
+    @Test func itemsFloor() {
+        #expect(Room.itemsFloor(width: 1500, setting: 0) == 600)
+        #expect(Room.itemsFloor(width: 5120, setting: 0) == 2048)
+        #expect(Room.itemsFloor(width: 5120, setting: 1100) == 1100)
+    }
 }
