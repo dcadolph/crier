@@ -37,7 +37,7 @@ ICON := art/app-icon.png
 ICONSET := .build/AppIcon.iconset
 ICNS := .build/AppIcon.icns
 
-.PHONY: build test test-store lint format app zip dmg run dev sandbox store-check store-preflight appstore clean
+.PHONY: build test test-store lint format app zip dmg run install dev sandbox store-check store-preflight appstore clean
 
 build:
 	swift build -Xswiftc -warnings-as-errors
@@ -90,6 +90,16 @@ dmg:
 run: app
 	-pkill -x Crier
 	open $(APP)
+
+# install builds, copies the app into /Applications, and launches it there. It needs a Developer ID in SIGN_ID,
+# since macOS ties Accessibility to the signing team and an ad hoc build loses it on every rebuild.
+install:
+	@if [ "$(SIGN_ID)" = "-" ]; then echo "Set SIGN_ID to a Developer ID identity."; exit 1; fi
+	$(MAKE) app SIGN_ID="$(SIGN_ID)"
+	-osascript -e 'tell application id "com.dcadolph.crier" to quit'
+	@for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -xq Crier || break; sleep 0.5; done
+	ditto $(APP) /Applications/Crier.app
+	open /Applications/Crier.app
 
 # dev builds and launches the dev app with the Run Tornado Drill item in the bell menu.
 dev:
