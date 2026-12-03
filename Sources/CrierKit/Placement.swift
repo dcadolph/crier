@@ -44,6 +44,15 @@ public struct Room: Sendable, Equatable {
     public static func screenRect(_ rect: CGRect, mainHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height)
     }
+
+    // itemsReach returns how far the farthest status item reaches in from the right edge of the display it sits
+    // on, or nil when none sits on a display. items and screens are in screen coordinates. An item off every
+    // display, such as one macOS has tucked away, takes no room.
+    public static func itemsReach(_ items: [CGRect], screens: [CGRect]) -> CGFloat? {
+        items.compactMap { item in
+            screens.first { $0.contains(CGPoint(x: item.midX, y: item.midY)) }.map { $0.maxX - item.minX }
+        }.max()
+    }
 }
 
 // Placement works out where the ticker panels go.

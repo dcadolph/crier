@@ -5,19 +5,26 @@ import CrierKit
 
 // BarRoom measures what else takes space in the menu bar and reports when it changes: where the frontmost
 // app's menus end, where the status items start, and where Fuginaut's clock sits. Status items do not show in
-// the window list, so their edge comes from Crier's own bell, which macOS adds left of the items already there.
-// The menus' edge needs Accessibility permission. Without it the settings' menu room stands in. The Mac App
-// Store build never reads the menus, since the sandbox does not allow it, so the menu room always stands in there.
+// the window list, so with Accessibility permission they are read from each app, and the ticker stops short of
+// the leftmost one by a cushion. Crier's own bell marks their edge too, but an app started after Crier puts its
+// item left of the bell, so the bell alone is not enough. The menus' edge also needs Accessibility. Without it
+// the settings' menu room stands in. The Mac App Store build never reads other apps, since the sandbox does not
+// allow it.
 @MainActor
 final class BarRoom {
     // fuginaut is the clock app whose window the ticker steps around.
     static let fuginaut = "com.dcadolph.fuginaut"
     // interval is how often the room is measured again, since the clock and the status items move without notice.
     static let interval = Duration.seconds(2)
-    // itemsFallback is the room kept for status items when the bell's place is unknown.
-    static let itemsFallback: CGFloat = 700
+    // itemsFallback is the least room kept for status items when other apps' items cannot be read, since the
+    // bell may sit anywhere among them.
+    static let itemsFallback: CGFloat = 960
     // timeout caps how long a slow app can hold up the menus' measurement, in seconds.
     static let timeout: Float = 0.25
+    // cushion is the room kept clear left of the leftmost status item.
+    static let cushion: CGFloat = 48
+    // fullEvery is how many reads of the known item owners pass between reads of every app.
+    static let fullEvery = 3
 
     // store holds the live settings.
     private let store: SettingsStore
@@ -29,6 +36,14 @@ final class BarRoom {
     var onChange: (@MainActor () -> Void)?
     // ticking measures the room again on every interval.
     private var ticking: Task<Void, Never>?
+    // items holds the other apps' status items from the latest read, in window list coordinates.
+    private var items: [CGRect] = []
+    // owners holds the apps that held status items at the latest read of every app.
+    private var owners: [pid_t] = []
+    // reading is true while a read of the status items runs.
+    private var reading = false
+    // sinceFull counts reads since the last read of every app.
+    private var sinceFull = Int.max
 
     // init measures the room and follows app switches, display changes, and settings changes.
     init(store: SettingsStore, bell: @escaping @MainActor () -> NSRect?) {
@@ -41,6 +56,9 @@ final class BarRoom {
         ] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    if name != NSWorkspace.didActivateApplicationNotification {
+                        self?.sinceFull = Int.max
+                    }
                     self?.update()
                 }
             }
@@ -56,6 +74,7 @@ final class BarRoom {
             self?.update()
         }
         room = measure()
+        readItems()
         ticking = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.interval)
@@ -83,12 +102,19 @@ final class BarRoom {
         }
     #endif
 
-    // update measures the room and reports a change. Nothing is measured while the ticker is off the menu bar.
+    // update measures the room and reports a change, and starts a fresh read of the status items. Nothing is
+    // measured while the ticker is off the menu bar.
     func update() {
         let settings = store.settings
         guard settings.tickerOn, settings.place == .menuBar else {
             return
         }
+        readItems()
+        apply()
+    }
+
+    // apply measures the room and reports a change.
+    private func apply() {
         let new = measure()
         guard new != room else {
             return
@@ -104,13 +130,58 @@ final class BarRoom {
             obstacles: fuginautWindows())
     }
 
-    // itemsStart returns how far the status items reach in from the right edge of the bell's display.
+    // itemsStart returns how far the status items reach in from the right edge of their display, plus the
+    // cushion, from the bell and every item read from other apps.
     private func itemsStart() -> CGFloat? {
-        guard let frame = bell(), let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) else {
+        guard let main = NSScreen.screens.first else {
             return nil
         }
-        return screen.frame.maxX - frame.minX
+        var frames = items.map { Room.screenRect($0, mainHeight: main.frame.height) }
+        let read = !frames.isEmpty
+        if let bell = bell() {
+            frames.append(bell)
+        }
+        let reach = Room.itemsReach(frames, screens: NSScreen.screens.map(\.frame)).map { $0 + Self.cushion }
+        guard read else {
+            return max(reach ?? 0, Self.itemsFallback)
+        }
+        return reach
     }
+
+    #if CRIER_STORE
+        // readItems does nothing in the Mac App Store build, which cannot read other apps.
+        private func readItems() {}
+    #else
+        // readItems reads the other apps' status items off the main thread, then measures again. Most reads ask
+        // only the apps that held items last time. Every few reads, and after an app starts or quits, every app
+        // is asked. Without Accessibility permission nothing is read.
+        private func readItems() {
+            guard !reading, Self.trusted else {
+                return
+            }
+            reading = true
+            let full = sinceFull >= Self.fullEvery
+            sinceFull = full ? 0 : sinceFull + 1
+            let own = ProcessInfo.processInfo.processIdentifier
+            let pids =
+                full
+                ? NSWorkspace.shared.runningApplications.filter { $0.activationPolicy != .prohibited }
+                    .map(\.processIdentifier).filter { $0 != own }
+                : owners
+            Task { [weak self] in
+                let scan = await Task.detached { StatusItems.read(pids) }.value
+                guard let self else {
+                    return
+                }
+                self.reading = false
+                self.items = scan.frames
+                if full {
+                    self.owners = scan.owners
+                }
+                self.apply()
+            }
+        }
+    #endif
 
     #if CRIER_STORE
         // menusEnd is always nil in the Mac App Store build, so the settings' menu room stands in.
