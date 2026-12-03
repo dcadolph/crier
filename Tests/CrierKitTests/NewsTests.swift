@@ -58,6 +58,12 @@ struct NewsTests {
         #expect(news.failures.keys.sorted() == ["google-sports"])
         #expect(news.failures["google-sports"] == "The server answered with status 503 instead of the feed.")
         #expect(news.listed.count == 5)
+        #expect(news.held.map(\.lead.title) == ["Pop star announces stadium world tour"])
+        #expect(
+            !news.rows(for: .all).contains { $0.entry.headline.lead.title == "Pop star announces stadium world tour" })
+        let pop = news.rows(for: .topic(.entertainment)).map(\.entry.headline.lead.title)
+        #expect(pop.contains("Pop star announces stadium world tour"))
+        #expect(!news.rows(for: .topic(.top)).contains { $0.entry.headline.lead.title.hasPrefix("Pop star") })
         #expect(first == true)
         await news.refresh()
         #expect(first == false)

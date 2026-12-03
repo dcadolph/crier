@@ -33,6 +33,9 @@ public final class News {
     // headlines are every event from the topic feeds, ranked by outlet count weighed by the reader's interest,
     // with major only topics held back until a story is major.
     public private(set) var headlines: [Headline] = []
+    // held are the headlines a Major only topic keeps out of the ticker until they are major, best first. The
+    // news window still lists them under that topic, so choosing it never shows an empty list for no reason.
+    public private(set) var held: [Headline] = []
     // entries are the ticker's items: the top general headlines with each follow's newest stories mixed in.
     public private(set) var entries: [Entry] = []
     // listed are the ticker's entries followed by every other headline, for a full list of the news.
@@ -176,13 +179,15 @@ public final class News {
             headline.interest = interest(headline, sources: byID)
             return (index: index, headline: headline)
         }
-        headlines = weighed.filter { $0.headline.interest != .majorOnly || Alerts.major($0.headline, rules: rules) }
-            .sorted { a, b in
-                let x = Self.score(a.headline)
-                let y = Self.score(b.headline)
-                return x != y ? x > y : a.index < b.index
-            }
-            .map(\.headline)
+        let ranked = weighed.sorted { a, b in
+            let x = Self.score(a.headline)
+            let y = Self.score(b.headline)
+            return x != y ? x > y : a.index < b.index
+        }
+        .map(\.headline)
+        let waits: (Headline) -> Bool = { $0.interest == .majorOnly && !Alerts.major($0, rules: rules) }
+        headlines = ranked.filter { !waits($0) }
+        held = ranked.filter(waits)
         var items = headlines.prefix(Self.maxEntries).map {
             Entry(headline: $0, tag: nil, major: Alerts.major($0, rules: rules))
         }
@@ -243,7 +248,10 @@ public final class News {
         case .major:
             picked = listed.filter(\.major)
         case .topic(let topic):
-            picked = listed.filter { topics($0.headline).contains(topic) }
+            let waiting = settings.level(topic) == .majorOnly ? held.filter { topics($0).contains(topic) } : []
+            picked =
+                listed.filter { topics($0.headline).contains(topic) }
+                + waiting.map { Entry(headline: $0, tag: nil, major: false) }
         case .follow(let name):
             picked = (followed[name] ?? []).map { Entry(headline: $0, tag: name, major: false) }
         case .saved, .emergency, .sources:
