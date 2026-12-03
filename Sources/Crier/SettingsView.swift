@@ -134,6 +134,8 @@ struct SettingsView: View {
                 if trusted {
                     LabeledContent("App menus", value: "Tracked")
                         .help("Crier reads where each app's menus end, so the ticker never covers them.")
+                    LabeledContent("Menu bar icons", value: "Tracked")
+                        .help("Crier reads where every app's icons sit, so the ticker never covers them.")
                 } else {
                     LabeledContent("Room for app menus") {
                         Slider(value: $store.settings.menuRoom, in: 200...2000, step: 20)
@@ -141,13 +143,24 @@ struct SettingsView: View {
                             .frame(width: 60, alignment: .trailing)
                     }
                     .help("How much of the bar's left end to keep clear for app menus, since Crier cannot see them.")
+                    LabeledContent("Room for menu bar icons") {
+                        Slider(value: $store.settings.itemsRoom, in: 0...3000, step: 20)
+                        Text(store.settings.itemsRoom > 0 ? "\(Int(store.settings.itemsRoom)) pt" : "Auto")
+                            .monospacedDigit()
+                            .frame(width: 60, alignment: .trailing)
+                    }
+                    .help(
+                        "How much of the bar's right end to keep clear for other apps' icons, since Crier cannot see "
+                            + "them. Auto keeps 40 percent of the display.")
                     #if !CRIER_STORE
                         LabeledContent("Track the menus exactly") {
                             Button("Allow Accessibility…") {
                                 BarRoom.askForTrust()
                             }
                         }
-                        .help("Let Crier read where each app's menus end, so the room above is measured, not guessed.")
+                        .help(
+                            "Let Crier read where each app's menus and icons sit, so the room above is measured, not guessed."
+                        )
                     #endif
                 }
                 Text("The ticker steps around the notch and Fuginaut's clock, and stays clear of the status icons.")

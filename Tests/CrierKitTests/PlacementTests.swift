@@ -182,4 +182,11 @@ struct PlacementTests {
         #expect(Room.itemsReach([tucked], screens: [main]) == nil)
         #expect(Room.itemsReach([], screens: [main]) == nil)
     }
+
+    // itemsFloor keeps a share of the display when the setting is automatic, and the setting otherwise.
+    @Test func itemsFloor() {
+        #expect(Room.itemsFloor(width: 1500, setting: 0) == 600)
+        #expect(Room.itemsFloor(width: 5120, setting: 0) == 2048)
+        #expect(Room.itemsFloor(width: 5120, setting: 1100) == 1100)
+    }
 }

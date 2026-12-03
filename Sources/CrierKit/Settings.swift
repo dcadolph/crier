@@ -242,6 +242,9 @@ public struct Settings: Codable, Sendable, Equatable {
     public var fill = true
     // menuRoom is how much of the bar's left end is kept for app menus when Crier cannot read where they end.
     public var menuRoom = 900.0
+    // itemsRoom is how much of the bar's right end is kept for status icons when Crier cannot read where they
+    // start. Zero leaves it automatic, a share of the display's width.
+    public var itemsRoom = 0.0
     // speed is how fast headlines scroll, in points per second.
     public var speed = 40.0
     // allDisplays shows the ticker on every display instead of only the main one.
@@ -311,6 +314,7 @@ extension Settings {
     private enum CodingKeys: String, CodingKey {
         case tickerOn, place, width, offset, speed, allDisplays, interest, follows, feeds, refreshMinutes, alerts
         case disabledSources, tickerColor, look, customLook, rotationSeconds, position, fill, menuRoom
+        case itemsRoom
         case emergency, keepInDock
     }
 
@@ -343,6 +347,7 @@ extension Settings {
         position = (try? c.decodeIfPresent(Position.self, forKey: .position)) ?? position
         fill = try c.decodeIfPresent(Bool.self, forKey: .fill) ?? fill
         menuRoom = try c.decodeIfPresent(Double.self, forKey: .menuRoom) ?? menuRoom
+        itemsRoom = try c.decodeIfPresent(Double.self, forKey: .itemsRoom) ?? itemsRoom
         emergency = (try? c.decodeIfPresent(EmergencyRules.self, forKey: .emergency)) ?? emergency
         keepInDock = try c.decodeIfPresent(Bool.self, forKey: .keepInDock) ?? keepInDock
     }
@@ -370,6 +375,7 @@ extension Settings {
         try c.encode(position, forKey: .position)
         try c.encode(fill, forKey: .fill)
         try c.encode(menuRoom, forKey: .menuRoom)
+        try c.encode(itemsRoom, forKey: .itemsRoom)
         try c.encode(emergency, forKey: .emergency)
         try c.encode(keepInDock, forKey: .keepInDock)
     }

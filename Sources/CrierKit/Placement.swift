@@ -45,6 +45,16 @@ public struct Room: Sendable, Equatable {
         CGRect(x: rect.minX, y: mainHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
+    // itemsShare is the share of a display's width kept for status items that cannot be read, when the settings
+    // leave that room automatic.
+    public static let itemsShare: CGFloat = 0.4
+
+    // itemsFloor returns the least room kept for status items that cannot be read: the settings' room, or the
+    // share of the display's width when the setting is zero.
+    public static func itemsFloor(width: CGFloat, setting: Double) -> CGFloat {
+        setting > 0 ? CGFloat(setting) : width * itemsShare
+    }
+
     // itemsReach returns how far the farthest status item reaches in from the right edge of the display it sits
     // on, or nil when none sits on a display. items and screens are in screen coordinates. An item off every
     // display, such as one macOS has tucked away, takes no room.

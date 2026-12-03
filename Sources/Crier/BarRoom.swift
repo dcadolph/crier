@@ -16,9 +16,6 @@ final class BarRoom {
     static let fuginaut = "com.dcadolph.fuginaut"
     // interval is how often the room is measured again, since the clock and the status items move without notice.
     static let interval = Duration.seconds(2)
-    // itemsFallback is the least room kept for status items when other apps' items cannot be read, since the
-    // bell may sit anywhere among them.
-    static let itemsFallback: CGFloat = 960
     // timeout caps how long a slow app can hold up the menus' measurement, in seconds.
     static let timeout: Float = 0.25
     // cushion is the room kept clear left of the leftmost status item.
@@ -126,24 +123,25 @@ final class BarRoom {
     // measure reads the menus' end, the status items' start, and Fuginaut's windows.
     private func measure() -> Room {
         Room(
-            menus: menusEnd() ?? CGFloat(store.settings.menuRoom), items: itemsStart() ?? Self.itemsFallback,
+            menus: menusEnd() ?? CGFloat(store.settings.menuRoom), items: itemsStart(),
             obstacles: fuginautWindows())
     }
 
     // itemsStart returns how far the status items reach in from the right edge of their display, plus the
-    // cushion, from the bell and every item read from other apps.
-    private func itemsStart() -> CGFloat? {
+    // cushion, from the bell and every item read from other apps. When no other app's items were read, the bell
+    // may sit anywhere among them, so the settings' icon room, or a share of the main display, is the least kept.
+    private func itemsStart() -> CGFloat {
         guard let main = NSScreen.screens.first else {
-            return nil
+            return 0
         }
         var frames = items.map { Room.screenRect($0, mainHeight: main.frame.height) }
         let read = !frames.isEmpty
         if let bell = bell() {
             frames.append(bell)
         }
-        let reach = Room.itemsReach(frames, screens: NSScreen.screens.map(\.frame)).map { $0 + Self.cushion }
+        let reach = Room.itemsReach(frames, screens: NSScreen.screens.map(\.frame)).map { $0 + Self.cushion } ?? 0
         guard read else {
-            return max(reach ?? 0, Self.itemsFallback)
+            return max(reach, Room.itemsFloor(width: main.frame.width, setting: store.settings.itemsRoom))
         }
         return reach
     }
