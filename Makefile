@@ -37,7 +37,7 @@ ICON := art/app-icon.png
 ICONSET := .build/AppIcon.iconset
 ICNS := .build/AppIcon.icns
 
-.PHONY: build test test-store lint format app zip dmg run install dev sandbox store-check store-preflight appstore kit-ios iphone iphone-test clean
+.PHONY: build test test-store lint format app zip dmg run install dev sandbox store-check store-preflight appstore kit-ios iphone iphone-test iphone-appstore clean
 
 build:
 	swift build -Xswiftc -warnings-as-errors
@@ -164,6 +164,34 @@ iphone:
 iphone-test: iphone
 	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone \
 		-destination 'platform=iOS Simulator,name=$(IPHONE_SIM)' -derivedDataPath .build/iphone -quiet test
+
+# iphone-appstore archives a release build of the iPhone and iPad app and exports the package for App Store
+# Connect to IPHONE_EXPORT, ready for Transporter. It submits nothing. Release signing is manual with the
+# Apple Distribution certificate and the two App Store profiles made on the developer site, which Xcode
+# finds in ~/Library/Developer/Xcode/UserData/Provisioning Profiles.
+IPHONE_STORE := .build/iphone-store
+IPHONE_ARCHIVE := $(IPHONE_STORE)/Crier.xcarchive
+IPHONE_EXPORT := $(IPHONE_STORE)/export
+IPHONE_EXPORT_OPTIONS := $(IPHONE_STORE)/ExportOptions.plist
+iphone-appstore:
+	cd iphone && xcodegen generate --quiet
+	rm -rf $(IPHONE_STORE)
+	mkdir -p $(IPHONE_STORE)
+	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone -configuration Release \
+		-destination 'generic/platform=iOS' -derivedDataPath $(IPHONE_STORE)/data -quiet \
+		archive -archivePath $(IPHONE_ARCHIVE)
+	printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+		'<key>method</key><string>app-store-connect</string>' \
+		'<key>teamID</key><string>$(TEAM_ID)</string>' \
+		'<key>signingStyle</key><string>manual</string>' \
+		'<key>signingCertificate</key><string>Apple Distribution</string>' \
+		'<key>manageAppVersionAndBuildNumber</key><false/>' \
+		'<key>provisioningProfiles</key><dict>' \
+		'<key>com.dcadolph.crier</key><string>Crier iOS App Store</string>' \
+		'<key>com.dcadolph.crier.widgets</key><string>Crier Widgets iOS App Store</string>' '</dict>' \
+		'<key>destination</key><string>export</string>' '</dict></plist>' > $(IPHONE_EXPORT_OPTIONS)
+	xcodebuild -exportArchive -archivePath $(IPHONE_ARCHIVE) -exportPath $(IPHONE_EXPORT) \
+		-exportOptionsPlist $(IPHONE_EXPORT_OPTIONS)
 
 clean:
 	rm -rf .build

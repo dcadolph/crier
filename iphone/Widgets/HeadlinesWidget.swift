@@ -19,7 +19,13 @@ struct HeadlinesWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "Headlines", intent: PickShelf.self, provider: HeadlinesTimeline()) { page in
             HeadlinesView(page: page)
-                .containerBackground(.background, for: .widget)
+                .containerBackground(for: .widget) {
+                    if let theme = page.theme {
+                        theme.background
+                    } else {
+                        Color(uiColor: .systemBackground)
+                    }
+                }
         }
         .configurationDisplayName("Headlines")
         .description("The top stories, ranked by how many outlets carry them.")
@@ -87,10 +93,11 @@ struct HeadlinesTimeline: AppIntentTimelineProvider {
         return Timeline(entries: [page], policy: .after(page.date.addingTimeInterval(Self.refreshGap)))
     }
 
-    // read reads every feed and returns the shelf's top headlines.
+    // read reads every feed with the reader's settings from the app and returns the shelf's top headlines.
     @MainActor
     static func read(_ choice: ShelfChoice) async -> HeadlinePage {
-        let news = News(settings: CrierKit.Settings())
+        let settings = Store.settings(Store.shared())
+        let news = News(settings: settings)
         await news.refresh()
         let lines = news.rows(for: choice.shelf).prefix(most).map { row in
             HeadlinePage.Line(
@@ -98,6 +105,7 @@ struct HeadlinesTimeline: AppIntentTimelineProvider {
                 link: row.entry.headline.lead.link)
         }
         let title = ShelfChoice.caseDisplayRepresentations[choice].map { String(localized: $0.title) } ?? "News"
-        return HeadlinePage(date: .now, title: title, lines: Array(lines), failed: news.headlines.isEmpty)
+        return HeadlinePage(
+            date: .now, title: title, lines: Array(lines), failed: news.headlines.isEmpty, theme: settings.theme)
     }
 }

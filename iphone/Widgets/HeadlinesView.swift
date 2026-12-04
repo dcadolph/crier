@@ -1,6 +1,8 @@
 import SwiftUI
 import WidgetKit
 
+import CrierKit
+
 // HeadlinePage is what the widget shows at one time: the shelf's top headlines.
 struct HeadlinePage: TimelineEntry {
     // date is when the page was read.
@@ -11,6 +13,8 @@ struct HeadlinePage: TimelineEntry {
     let lines: [Line]
     // failed reports that no feed could be read.
     var failed = false
+    // theme is the reader's colors from the app, or nil for the system's own.
+    var theme: BandTheme?
 
     // Line is one headline as the widget draws it.
     struct Line: Identifiable {
@@ -67,8 +71,24 @@ struct HeadlinesView: View {
         fixed ?? current
     }
 
-    // body picks the layout for the family.
+    // accent marks the shelf's name and major stories: the reader's accent, or red.
+    private var accent: Color {
+        page.theme?.accent ?? .red
+    }
+
+    // body picks the layout for the family and paints it in the reader's colors on the Home Screen.
     var body: some View {
+        if let theme = page.theme, !family.isAccessory {
+            layout
+                .foregroundStyle(theme.foreground)
+                .environment(\.colorScheme, theme.isDark ? .dark : .light)
+        } else {
+            layout
+        }
+    }
+
+    // layout picks the layout for the family.
+    @ViewBuilder private var layout: some View {
         switch family {
         case .accessoryInline:
             Text(page.lines.first?.title ?? "No headlines")
@@ -121,7 +141,7 @@ struct HeadlinesView: View {
             HStack {
                 Text(page.title.uppercased())
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(accent)
                 Spacer()
                 Text(page.date, style: .time)
                     .font(.caption2)
@@ -139,7 +159,6 @@ struct HeadlinesView: View {
                         row(line)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .multilineTextAlignment(.leading)
-                            .foregroundStyle(.primary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -152,7 +171,7 @@ struct HeadlinesView: View {
     private func row(_ line: HeadlinePage.Line) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle()
-                .fill(line.major ? Color.red : Color.secondary.opacity(0.4))
+                .fill(line.major ? accent : Color.secondary.opacity(0.4))
                 .frame(width: 5, height: 5)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
             VStack(alignment: .leading, spacing: 1) {
@@ -166,6 +185,16 @@ struct HeadlinesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+extension WidgetFamily {
+    // isAccessory reports whether the family sits on the Lock Screen, where the system picks the colors.
+    var isAccessory: Bool {
+        switch self {
+        case .accessoryInline, .accessoryRectangular, .accessoryCircular: true
+        default: false
         }
     }
 }
