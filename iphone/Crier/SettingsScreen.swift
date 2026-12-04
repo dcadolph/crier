@@ -2,7 +2,7 @@ import SwiftUI
 
 import CrierKit
 
-// SettingsScreen holds the reader's choices: how much of each topic, what to follow, when to alert, and which
+// SettingsScreen holds the reader's choices: how much of each topic, what to follow, what counts as major, and which
 // feeds to read.
 struct SettingsScreen: View {
     // desk holds the app's state.
@@ -18,7 +18,7 @@ struct SettingsScreen: View {
                 colors
                 topics
                 follows
-                alerts
+                major
                 Section {
                     NavigationLink("Feeds") {
                         SourcesScreen(desk: desk)
@@ -121,35 +121,19 @@ struct SettingsScreen: View {
         }
     }
 
-    // alerts sets the major story alert rules.
-    private var alerts: some View {
+    // major sets how many outlets make a story major, which marks it in red and puts it on the Major shelf.
+    private var major: some View {
         Section {
-            Toggle("Alert on Major Stories", isOn: $desk.settings.alerts.enabled)
             Stepper(value: $desk.settings.alerts.minOutlets, in: 2...20) {
                 LabeledContent("Major at", value: "\(desk.settings.alerts.minOutlets) outlets")
             }
-            Stepper(value: $desk.settings.alerts.dailyCap, in: 1...10) {
-                LabeledContent("Most per day", value: "\(desk.settings.alerts.dailyCap)")
-            }
-            Picker("Quiet from", selection: $desk.settings.alerts.quietStart) {
-                ForEach(0..<24, id: \.self) { Text(Self.hour($0)).tag($0) }
-            }
-            Picker("Quiet until", selection: $desk.settings.alerts.quietEnd) {
-                ForEach(0..<24, id: \.self) { Text(Self.hour($0)).tag($0) }
-            }
         } header: {
-            Text("Alerts")
+            Text("Major Stories")
         } footer: {
             Text(
-                "Crier checks for major stories while it is open, and in the background when iOS lets it. "
-                    + "iOS decides how often that is, so an alert can come late.")
+                "Crier on iPhone sends no alerts, since iOS does not let it check the news often enough to alert on "
+                    + "time. Crier on the Mac alerts on major stories.")
         }
-    }
-
-    // hour names an hour of the day the way the phone shows times.
-    static func hour(_ hour: Int) -> String {
-        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
-        return date.formatted(date: .omitted, time: .shortened)
     }
 }
 

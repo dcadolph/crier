@@ -79,8 +79,9 @@ your colors, how much of each topic you want, the teams and subjects you follow,
 A Headlines widget shows the top stories of any shelf on the Home Screen in three sizes, and the top story
 on the Lock Screen. A red dot marks a major story.
 
-Major story alerts on iPhone come from background refresh, which runs when iOS allows it, so an alert can
-arrive late. Emergency mode is Mac only, since an iPhone already receives government emergency alerts.
+The iPhone app sends no alerts. iOS does not let an app read the news often enough to alert on time, and a
+late alert is worse than none, so major story alerts stay on the Mac. Emergency mode is Mac only too, since an
+iPhone already receives government emergency alerts.
 
 ## Verify a download
 
