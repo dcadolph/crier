@@ -14,6 +14,7 @@ targets:
     dependencies:
       - package: Crier
         product: CrierKit
+      - target: CrierWidgets
     scheme:
       testTargets: [CrierPhoneTests]
     info:
@@ -43,6 +44,32 @@ targets:
         MARKETING_VERSION: 0.6.0
         CURRENT_PROJECT_VERSION: 1
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  CrierWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+    dependencies:
+      - package: Crier
+        product: CrierKit
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Crier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dcadolph.crier.widgets
+        PRODUCT_NAME: CrierWidgets
+        DEVELOPMENT_TEAM: U7L4P2YHWJ
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: 0.6.0
+        CURRENT_PROJECT_VERSION: 1
   CrierPhoneTests:
     type: bundle.unit-test
     platform: iOS

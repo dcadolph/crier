@@ -22,6 +22,9 @@ struct CrierApp: App {
                     .tabItem { Label("Settings", systemImage: "gearshape") }
             }
             .tint(.red)
+            .onOpenURL { url in
+                UIApplication.shared.open(url)
+            }
         }
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
