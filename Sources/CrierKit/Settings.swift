@@ -1,4 +1,8 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#else
+    import UIKit
+#endif
 import SwiftUI
 
 // Place is where the ticker sits.
@@ -54,10 +58,21 @@ public struct StoredColor: Codable, Sendable, Hashable {
 
     // init converts a SwiftUI color, falling back to black when it has no sRGB form.
     public init(_ color: Color) {
-        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .black
-        self.init(
-            red: Double(ns.redComponent), green: Double(ns.greenComponent), blue: Double(ns.blueComponent),
-            alpha: Double(ns.alphaComponent))
+        #if os(macOS)
+            let ns = NSColor(color).usingColorSpace(.sRGB) ?? .black
+            self.init(
+                red: Double(ns.redComponent), green: Double(ns.greenComponent), blue: Double(ns.blueComponent),
+                alpha: Double(ns.alphaComponent))
+        #else
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            var alpha: CGFloat = 0
+            if !UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                (red, green, blue, alpha) = (0, 0, 0, 1)
+            }
+            self.init(red: Double(red), green: Double(green), blue: Double(blue), alpha: Double(alpha))
+        #endif
     }
 
     // color is the stored color for SwiftUI.

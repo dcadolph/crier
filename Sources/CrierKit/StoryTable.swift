@@ -1,4 +1,8 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#else
+    import UIKit
+#endif
 import SwiftUI
 
 // StoryTable lists headlines in sortable, resizable columns: rank with the major dot, a star that saves the story,
@@ -216,7 +220,11 @@ public enum Stamp {
     // copy puts a link on the pasteboard.
     @MainActor
     public static func copy(_ link: URL) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link.absoluteString, forType: .string)
+        #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(link.absoluteString, forType: .string)
+        #else
+            UIPasteboard.general.url = link
+        #endif
     }
 }
