@@ -26,3 +26,6 @@ jobs:
 
       - name: Build store flavor
         run: make sandbox
+
+      - name: Build CrierKit for iOS
+        run: make kit-ios
