@@ -23,8 +23,6 @@ targets:
         CFBundleDisplayName: Crier
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BGTaskSchedulerPermittedIdentifiers: [com.dcadolph.crier.refresh]
-        UIBackgroundModes: [fetch]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:

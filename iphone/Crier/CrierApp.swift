@@ -36,8 +36,5 @@ struct CrierApp: App {
                 break
             }
         }
-        .backgroundTask(.appRefresh(Desk.refreshID)) {
-            await desk.backgroundRefresh()
-        }
     }
 }
