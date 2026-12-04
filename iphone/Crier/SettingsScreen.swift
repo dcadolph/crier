@@ -15,6 +15,7 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
+                colors
                 topics
                 follows
                 alerts
@@ -42,6 +43,34 @@ struct SettingsScreen: View {
         let short = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
         return "\(short) (\(build))"
+    }
+
+    // colors picks the colors of the news lists and story pages.
+    private var colors: some View {
+        Section {
+            Picker("Colors", selection: $desk.settings.look) {
+                ForEach(Look.allCases, id: \.self) { look in
+                    Text(look.title).tag(look)
+                }
+            }
+            ColorSample(theme: desk.settings.theme)
+            if desk.settings.look == .custom {
+                ColorPicker("Background", selection: color(\.background), supportsOpacity: false)
+                ColorPicker("Text", selection: color(\.text), supportsOpacity: false)
+                ColorPicker("Major stories", selection: color(\.accent), supportsOpacity: false)
+            }
+        } header: {
+            Text("Colors")
+        } footer: {
+            Text("Match follows light and dark mode. Ink and Paper stay fixed. My colors uses your own.")
+        }
+    }
+
+    // color binds one of the reader's own colors.
+    private func color(_ path: WritableKeyPath<CustomLook, StoredColor>) -> Binding<Color> {
+        Binding(
+            get: { desk.settings.customLook[keyPath: path].color },
+            set: { desk.settings.customLook[keyPath: path] = StoredColor($0) })
     }
 
     // topics sets how much of each topic the reader wants.
@@ -211,5 +240,35 @@ struct SourcesScreen: View {
                     desk.settings.disabledSources.insert(feed.id)
                 }
             })
+    }
+}
+
+// ColorSample shows a story drawn in the chosen colors.
+struct ColorSample: View {
+    // theme is the colors shown, or nil for the system's own.
+    let theme: BandTheme?
+
+    // scheme picks the default colors when no theme is chosen.
+    @Environment(\.colorScheme) private var scheme
+
+    // body draws the sample.
+    var body: some View {
+        let theme = theme ?? (scheme == .dark ? .dark : .light)
+        VStack(alignment: .leading, spacing: 3) {
+            Text("MAJOR")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(theme.accent)
+            Text("Rover finds layered rock in an old lake bed")
+                .font(.system(.body, design: .serif).weight(.semibold))
+            Text("Space.com · 9 outlets")
+                .font(.footnote)
+                .foregroundStyle(theme.foreground.opacity(0.6))
+        }
+        .foregroundStyle(theme.foreground)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(theme.background, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sample story in the chosen colors")
     }
 }

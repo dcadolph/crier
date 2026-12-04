@@ -26,12 +26,14 @@ struct NewsScreen: View {
                         .swipeActions(edge: .leading) {
                             SaveButton(desk: desk, headline: row.entry.headline)
                         }
+                        .themedRow()
                     }
                 } header: {
                     Updated(desk: desk)
                 }
             }
             .listStyle(.plain)
+            .themed(desk.settings.theme)
             .overlay {
                 if rows.isEmpty {
                     empty
@@ -108,6 +110,9 @@ struct StoryCell: View {
     // row is the headline shown.
     let row: StoryRow
 
+    // theme is the reader's colors, or nil for the system's own.
+    @Environment(\.crierTheme) private var theme
+
     // body draws the cell.
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -115,7 +120,7 @@ struct StoryCell: View {
                 if row.entry.major {
                     Text("MAJOR")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme?.accent ?? .red)
                 }
                 Text(row.label.uppercased())
                     .font(.caption2.weight(.semibold))

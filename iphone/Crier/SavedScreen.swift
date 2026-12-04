@@ -15,6 +15,7 @@ struct SavedScreen: View {
                 NavigationLink(value: row.entry) {
                     StoryCell(row: row)
                 }
+                .themedRow()
                 .swipeActions {
                     Button(role: .destructive) {
                         desk.saved.remove(row.entry.headline)
@@ -24,6 +25,7 @@ struct SavedScreen: View {
                 }
             }
             .listStyle(.plain)
+            .themed(desk.settings.theme)
             .overlay {
                 if entries.isEmpty {
                     ContentUnavailableView(

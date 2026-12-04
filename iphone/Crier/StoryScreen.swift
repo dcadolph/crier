@@ -18,6 +18,7 @@ struct StoryScreen: View {
         List {
             Section {
                 header
+                    .themedRow()
             }
             Section("Coverage") {
                 ForEach(CoverageView.ordered(entry.headline.stories)) { story in
@@ -27,9 +28,11 @@ struct StoryScreen: View {
                         row(story)
                     }
                     .tint(.primary)
+                    .themedRow()
                 }
             }
         }
+        .themed(desk.settings.theme)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -52,7 +55,7 @@ struct StoryScreen: View {
                 if entry.major {
                     Text("MAJOR")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(desk.settings.theme?.accent ?? .red)
                 }
                 if let tag = entry.tag {
                     Text(tag.uppercased())

@@ -21,7 +21,7 @@ struct CrierApp: App {
                 SettingsScreen(desk: desk)
                     .tabItem { Label("Settings", systemImage: "gearshape") }
             }
-            .tint(.red)
+            .tint(desk.settings.theme?.accent ?? .red)
             .onOpenURL { url in
                 UIApplication.shared.open(url)
             }
