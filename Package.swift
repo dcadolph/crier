@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "Crier",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "CrierKit", targets: ["CrierKit"])
     ],
