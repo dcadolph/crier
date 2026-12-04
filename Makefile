@@ -8,7 +8,7 @@ ARCH_FLAGS := $(foreach arch,$(ARCHS),--arch $(arch))
 ZIP ?= .build/Crier.zip
 DMG ?= .build/Crier.dmg
 DMGBUILD ?= dmgbuild
-FORMAT_PATHS := Package.swift Sources Tests
+FORMAT_PATHS := Package.swift Sources Tests iphone/Crier iphone/CrierPhoneTests
 # SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_DRILL, and releases never do.
 SWIFT_FLAGS ?=
 
@@ -37,7 +37,7 @@ ICON := art/app-icon.png
 ICONSET := .build/AppIcon.iconset
 ICNS := .build/AppIcon.icns
 
-.PHONY: build test test-store lint format app zip dmg run install dev sandbox store-check store-preflight appstore clean
+.PHONY: build test test-store lint format app zip dmg run install dev sandbox store-check store-preflight appstore kit-ios iphone iphone-test clean
 
 build:
 	swift build -Xswiftc -warnings-as-errors
@@ -148,6 +148,22 @@ appstore: store-preflight
 		|| { echo "$(STORE_APP) is not signed by team $(TEAM_ID)" >&2; exit 1; }
 	rm -f $(PKG)
 	productbuild --component $(STORE_APP) /Applications --sign "$(INSTALLER_ID)" $(PKG)
+
+# kit-ios builds CrierKit for iOS, so the library keeps compiling for the iPhone app.
+kit-ios:
+	xcodebuild -scheme CrierKit -destination 'generic/platform=iOS' -derivedDataPath .build/kit-ios -quiet build
+
+# iphone generates the iPhone and iPad app's Xcode project and builds it for the simulator.
+IPHONE_SIM ?= iPhone 17
+iphone:
+	cd iphone && xcodegen generate --quiet
+	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone \
+		-destination 'generic/platform=iOS Simulator' -derivedDataPath .build/iphone -quiet build
+
+# iphone-test runs the iPhone app's tests on the simulator named by IPHONE_SIM.
+iphone-test: iphone
+	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone \
+		-destination 'platform=iOS Simulator,name=$(IPHONE_SIM)' -derivedDataPath .build/iphone -quiet test
 
 clean:
 	rm -rf .build

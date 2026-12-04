@@ -1,0 +1,90 @@
+name: CrierPhone
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  Crier:
+    path: ..
+targets:
+  CrierPhone:
+    type: application
+    platform: iOS
+    sources:
+      - path: Crier
+    dependencies:
+      - package: Crier
+        product: CrierKit
+      - target: CrierWidgets
+    scheme:
+      testTargets: [CrierPhoneTests]
+    info:
+      path: Crier/Info.plist
+      properties:
+        CFBundleDisplayName: Crier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BGTaskSchedulerPermittedIdentifiers: [com.dcadolph.crier.refresh]
+        UIBackgroundModes: [fetch]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dcadolph.crier
+        PRODUCT_NAME: Crier
+        DEVELOPMENT_TEAM: U7L4P2YHWJ
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: 0.6.0
+        CURRENT_PROJECT_VERSION: 1
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  CrierWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+    dependencies:
+      - package: Crier
+        product: CrierKit
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Crier
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dcadolph.crier.widgets
+        PRODUCT_NAME: CrierWidgets
+        DEVELOPMENT_TEAM: U7L4P2YHWJ
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: 0.6.0
+        CURRENT_PROJECT_VERSION: 1
+  CrierPhoneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CrierPhoneTests
+    dependencies:
+      - target: CrierPhone
+      - package: Crier
+        product: CrierKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dcadolph.crier.tests
+        DEVELOPMENT_TEAM: U7L4P2YHWJ
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Crier.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Crier
+        BUNDLE_LOADER: $(TEST_HOST)
