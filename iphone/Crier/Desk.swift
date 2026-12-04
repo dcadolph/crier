@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 import CrierKit
 
@@ -14,8 +15,9 @@ final class Desk {
             guard settings != oldValue else {
                 return
             }
-            save()
+            Store.save(settings, to: defaults)
             news.settings = settings
+            WidgetCenter.shared.reloadAllTimelines()
         }
     }
 
@@ -26,46 +28,23 @@ final class Desk {
     // awake reports whether the feeds are being read on the timer, so a second wake does not cancel a read
     // already running.
     @ObservationIgnored private var awake = false
-    // defaults stores the settings.
+    // defaults stores the settings, in the App Group so the widget reads them too.
     @ObservationIgnored private let defaults: UserDefaults
-
-    // key is the user defaults key holding the encoded settings.
-    private static let key = "settings"
 
     // init loads the saved settings, or the defaults when none are saved or they fail to decode. Alerts and
     // emergency mode are always off on iPhone.
-    init(defaults: UserDefaults = .standard, savedFile: URL? = Desk.savedFile) {
-        let loaded = Self.load(defaults)
+    init(defaults: UserDefaults = Store.shared(), savedFile: URL? = Desk.savedFile) {
+        let loaded = Store.settings(defaults)
         self.defaults = defaults
         settings = loaded
         news = News(settings: loaded)
         saved = SavedStories(file: savedFile)
     }
 
-    // load reads the settings from user defaults with alerts and emergency mode turned off.
-    static func load(_ defaults: UserDefaults) -> CrierKit.Settings {
-        var loaded = CrierKit.Settings()
-        if let data = defaults.data(forKey: key),
-            let decoded = try? JSONDecoder().decode(CrierKit.Settings.self, from: data)
-        {
-            loaded = decoded
-        }
-        loaded.alerts.enabled = false
-        loaded.emergency.mode = .off
-        return loaded
-    }
-
     // savedFile is Application Support/Crier/saved.json, which holds the saved stories.
     nonisolated static var savedFile: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appending(path: "Crier/saved.json")
-    }
-
-    // save writes the settings to user defaults.
-    private func save() {
-        if let data = try? JSONEncoder().encode(settings) {
-            defaults.set(data, forKey: Self.key)
-        }
     }
 
     // wake starts reading the feeds on the settings' interval while the app is in front.
