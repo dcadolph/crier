@@ -8,7 +8,7 @@ ARCH_FLAGS := $(foreach arch,$(ARCHS),--arch $(arch))
 ZIP ?= .build/Crier.zip
 DMG ?= .build/Crier.dmg
 DMGBUILD ?= dmgbuild
-FORMAT_PATHS := Package.swift Sources Tests iphone/Crier iphone/CrierPhoneTests
+FORMAT_PATHS := Package.swift Sources Tests iphone/Crier iphone/CrierPhoneTests iphone/Widgets
 # SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_DRILL, and releases never do.
 SWIFT_FLAGS ?=
 
