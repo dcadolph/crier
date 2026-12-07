@@ -67,7 +67,7 @@ final class TickerPanels: NSObject {
                 list.removeLast().retire()
             }
             for (index, (panel, frame)) in zip(list, frames).enumerated() {
-                panel.appearance = settings.place == .menuBar ? barAppearance : nil
+                panel.appearance = frame.minY >= bar.band.minY ? barAppearance : nil
                 panel.show(frame: frame, offset: frame.minX - bar.frame.minX, lead: index == 0)
             }
             panels[display.id] = list
