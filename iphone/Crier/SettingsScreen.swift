@@ -25,7 +25,14 @@ struct SettingsScreen: View {
                     }
                     Link("Crier on the web", destination: URL(string: "https://douglasadolph.com/crier/")!)
                 } footer: {
-                    Text("Version \(Self.version)")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Version \(Self.version)")
+                        if let note = WidgetRead.load(Store.shared()) {
+                            Text(Self.widgetLine(note))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -43,6 +50,18 @@ struct SettingsScreen: View {
         let short = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
         return "\(short) (\(build))"
+    }
+
+    // widgetLine says how the widget's last read of the feeds went.
+    static func widgetLine(_ note: WidgetRead) -> String {
+        let time = note.date.formatted(date: .omitted, time: .shortened)
+        if note.stopped {
+            return "Widget stopped at \(note.read) of \(note.feeds) feeds to stay inside its memory, at \(time)."
+        }
+        if note.read < note.feeds {
+            return "Widget read \(note.read) of \(note.feeds) feeds at \(time)."
+        }
+        return "Widget read all \(note.feeds) feeds at \(time)."
     }
 
     // colors picks the colors of the news lists and story pages.

@@ -13,6 +13,8 @@ struct HeadlinePage: TimelineEntry {
     let lines: [Line]
     // failed reports that no feed could be read.
     var failed = false
+    // stale reports that the headlines are older than PageCache.staleAfter, from the app's last read.
+    var stale = false
     // theme is the reader's colors from the app, or nil for the system's own.
     var theme: BandTheme?
 
@@ -92,6 +94,12 @@ struct HeadlinesView: View {
         }
     }
 
+    // asksToOpen reports whether the last row gives way to asking the reader to open the app, which the medium
+    // and large widgets do when the headlines are stale.
+    private var asksToOpen: Bool {
+        page.stale && family != .systemSmall
+    }
+
     // titleFont is the headline type for the family.
     private var titleFont: Font {
         .system(family == .systemSmall ? .caption : .footnote, design: .serif).weight(.semibold)
@@ -127,9 +135,15 @@ struct HeadlinesView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(accent)
                 Spacer()
-                Text(page.date, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Group {
+                    if page.stale {
+                        Text(page.date, format: .dateTime.weekday(.abbreviated).hour().minute())
+                    } else {
+                        Text(page.date, style: .time)
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
             if page.lines.isEmpty {
                 Spacer()
@@ -138,12 +152,17 @@ struct HeadlinesView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             } else {
-                ForEach(page.lines.prefix(count)) { line in
+                ForEach(page.lines.prefix(asksToOpen ? count - 1 : count)) { line in
                     Link(destination: line.link) {
                         row(line)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .multilineTextAlignment(.leading)
                     }
+                }
+                if asksToOpen {
+                    Text("Open Crier to update")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }

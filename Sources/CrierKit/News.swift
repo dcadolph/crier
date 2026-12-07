@@ -93,7 +93,9 @@ public final class News {
     public static let freshness: TimeInterval = 24 * 3600
 
     // init builds the model. fetch defaults to a plain HTTPS read, and maxReads caps the feeds read at once.
-    public init(settings: Settings = Settings(), fetch: @escaping Fetch = News.download, maxReads: Int = 6) {
+    public init(
+        settings: Settings = Settings(), fetch: @escaping Fetch = { try await News.download($0) }, maxReads: Int = 6
+    ) {
         self.settings = settings
         self.fetch = fetch
         self.maxReads = max(1, maxReads)
@@ -340,16 +342,27 @@ public final class News {
         }
     }
 
+    // session reads every feed. It keeps no cache, cookies, or credentials, so a read leaves nothing on disk,
+    // and one session serves every read, since a session per read takes more memory.
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
     // download reads a web address with a short timeout and a plain user agent, and refuses any status
     // other than 200.
-    public nonisolated static func download(_ url: URL) async throws -> Data {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+    public nonisolated static func download(_ url: URL, timeout: TimeInterval = 20) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         #if os(macOS)
             request.setValue("Crier/1.0 (macOS news ticker)", forHTTPHeaderField: "User-Agent")
         #else
             request.setValue("Crier/1.0 (iOS news reader)", forHTTPHeaderField: "User-Agent")
         #endif
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw FeedError.status(http.statusCode)
         }
