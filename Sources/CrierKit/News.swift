@@ -67,6 +67,9 @@ public final class News {
 
     // fetch reads one feed.
     @ObservationIgnored private let fetch: Fetch
+    // maxReads is how many feeds are read at once. Each read holds its whole feed in memory until it is
+    // parsed, so the cap bounds memory, which matters most in a widget extension.
+    @ObservationIgnored private let maxReads: Int
     // cache keeps each feed's last good stories, so one failed read never empties the ticker.
     @ObservationIgnored private var cache: [String: [Story]] = [:]
     // loop is the timer task.
@@ -83,10 +86,11 @@ public final class News {
     // freshness is how old a story may be and stay in the ticker.
     public static let freshness: TimeInterval = 24 * 3600
 
-    // init builds the model. fetch defaults to a plain HTTPS read.
-    public init(settings: Settings = Settings(), fetch: @escaping Fetch = News.download) {
+    // init builds the model. fetch defaults to a plain HTTPS read, and maxReads caps the feeds read at once.
+    public init(settings: Settings = Settings(), fetch: @escaping Fetch = News.download, maxReads: Int = 6) {
         self.settings = settings
         self.fetch = fetch
+        self.maxReads = max(1, maxReads)
     }
 
     // start refreshes now and then on the settings' interval until stop.
@@ -107,7 +111,7 @@ public final class News {
         loop = nil
     }
 
-    // refresh reads every feed at once, then rebuilds the headlines and entries.
+    // refresh reads every feed, at most maxReads at a time, then rebuilds the headlines and entries.
     public func refresh() async {
         guard !refreshing else {
             return
@@ -116,19 +120,27 @@ public final class News {
         defer { refreshing = false }
         let sources = settings.sources
         let fetch = fetch
+        let window = maxReads
         let results = await withTaskGroup(of: (Source, Result<[Story], Error>).self) { group in
-            for source in sources {
-                group.addTask {
-                    do {
-                        return (source, .success(try FeedParser.parse(try await fetch(source.url), source: source)))
-                    } catch {
-                        return (source, .failure(error))
-                    }
+            var waiting = sources[...]
+            let read: @Sendable (Source) async -> (Source, Result<[Story], Error>) = { source in
+                do {
+                    return (source, .success(try FeedParser.parse(try await fetch(source.url), source: source)))
+                } catch {
+                    return (source, .failure(error))
                 }
             }
+            for source in waiting.prefix(window) {
+                group.addTask { await read(source) }
+            }
+            waiting = waiting.dropFirst(window)
             var all: [(Source, Result<[Story], Error>)] = []
             for await result in group {
                 all.append(result)
+                if let source = waiting.first {
+                    waiting = waiting.dropFirst()
+                    group.addTask { await read(source) }
+                }
             }
             return all
         }
