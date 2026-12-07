@@ -37,4 +37,29 @@ struct DeskTests {
         #expect(!desk.settings.alerts.enabled)
         #expect(desk.settings.emergency.mode == .off)
     }
+
+    // Settings saved before the App Group move are copied into an empty group.
+    @Test func migrationMovesOldSettings() {
+        let old = Self.defaults()
+        let group = Self.defaults()
+        var saved = CrierKit.Settings()
+        saved.look = .ink
+        Store.save(saved, to: old)
+        Store.migrate(from: old, to: group)
+        #expect(Store.settings(group).look == .ink)
+    }
+
+    // Settings already in the group are never replaced by older ones.
+    @Test func migrationKeepsGroupSettings() {
+        let old = Self.defaults()
+        let group = Self.defaults()
+        var oldSettings = CrierKit.Settings()
+        oldSettings.look = .ink
+        Store.save(oldSettings, to: old)
+        var groupSettings = CrierKit.Settings()
+        groupSettings.look = .paper
+        Store.save(groupSettings, to: group)
+        Store.migrate(from: old, to: group)
+        #expect(Store.settings(group).look == .paper)
+    }
 }
