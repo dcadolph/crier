@@ -57,6 +57,7 @@ targets:
     sources:
       - path: Widgets
       - path: Crier/Store.swift
+      - path: Crier/Pages.swift
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:

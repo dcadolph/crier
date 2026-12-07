@@ -39,6 +39,16 @@ final class Desk {
         settings = loaded
         news = News(settings: loaded)
         saved = SavedStories(file: savedFile)
+        news.onRefresh = { [weak self] _, _ in
+            self?.publish()
+        }
+    }
+
+    // publish hands the widget the top headlines of every shelf it can show. WidgetKit does not count a reload
+    // asked for while the app is in front against the widget's budget.
+    func publish() {
+        PageCache(news: news).save(to: defaults)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // savedFile is Application Support/Crier/saved.json, which holds the saved stories.

@@ -17,20 +17,7 @@ struct HeadlinePage: TimelineEntry {
     var theme: BandTheme?
 
     // Line is one headline as the widget draws it.
-    struct Line: Identifiable {
-        // id is the headline's id.
-        let id: String
-        // title is the lead story's title.
-        let title: String
-        // outlet is the lead story's outlet.
-        let outlet: String
-        // outlets is how many outlets carry the headline.
-        let outlets: Int
-        // major reports whether the headline passes the alert rules.
-        let major: Bool
-        // link opens the lead story.
-        let link: URL
-    }
+    typealias Line = PageLine
 }
 
 extension HeadlinePage {

@@ -70,12 +70,15 @@ struct PickShelf: WidgetConfigurationIntent {
     var shelf: ShelfChoice
 }
 
-// HeadlinesTimeline reads the feeds for each page and asks for the next one after refreshGap.
+// HeadlinesTimeline shows the headlines the app last read, or reads the feeds itself when those are old, and
+// asks for the next page after refreshGap.
 struct HeadlinesTimeline: AppIntentTimelineProvider {
     // refreshGap is how long a page stays up before the widget reads again. iOS may wait longer.
     static let refreshGap: TimeInterval = 30 * 60
-    // most is the most headlines any family draws.
-    static let most = 6
+    // soonest is the shortest wait before the next page, so an old page never asks again at once.
+    static let soonest: TimeInterval = 15 * 60
+    // maxReads is how many feeds the widget reads at once, kept low for the widget's small memory.
+    static let maxReads = 3
 
     // placeholder is the widget before its data loads.
     func placeholder(in context: Context) -> HeadlinePage {
@@ -84,28 +87,42 @@ struct HeadlinesTimeline: AppIntentTimelineProvider {
 
     // snapshot is the widget in the gallery, drawn from sample headlines so it shows at once.
     func snapshot(for configuration: PickShelf, in context: Context) async -> HeadlinePage {
-        context.isPreview ? HeadlinePage.sample : await Self.read(configuration.shelf)
+        context.isPreview ? HeadlinePage.sample : await Self.page(configuration.shelf)
     }
 
-    // timeline reads the feeds once and holds the page until refreshGap passes.
+    // timeline makes one page and holds it until refreshGap after its headlines were read.
     func timeline(for configuration: PickShelf, in context: Context) async -> Timeline<HeadlinePage> {
-        let page = await Self.read(configuration.shelf)
-        return Timeline(entries: [page], policy: .after(page.date.addingTimeInterval(Self.refreshGap)))
+        let page = await Self.page(configuration.shelf)
+        let next = max(page.date.addingTimeInterval(Self.refreshGap), Date.now.addingTimeInterval(Self.soonest))
+        return Timeline(entries: [page], policy: .after(next))
     }
 
-    // read reads every feed with the reader's settings from the app and returns the shelf's top headlines.
+    // page returns the shelf's headlines the app last read when they are younger than refreshGap. Otherwise it
+    // reads the feeds, and when that gets nothing it falls back to the app's older headlines.
     @MainActor
-    static func read(_ choice: ShelfChoice) async -> HeadlinePage {
-        let settings = Store.settings(Store.shared())
-        let news = News(settings: settings)
-        await news.refresh()
-        let lines = news.rows(for: choice.shelf).prefix(most).map { row in
-            HeadlinePage.Line(
-                id: row.id, title: row.title, outlet: row.source, outlets: row.outlets, major: row.entry.major,
-                link: row.entry.headline.lead.link)
-        }
+    static func page(_ choice: ShelfChoice) async -> HeadlinePage {
+        let defaults = Store.shared()
+        let settings = Store.settings(defaults)
         let title = ShelfChoice.caseDisplayRepresentations[choice].map { String(localized: $0.title) } ?? "News"
+        let cache = PageCache.load(defaults)
+        let cached = cache.flatMap { cache in
+            cache.lines(for: choice.shelf).map {
+                HeadlinePage(date: cache.date, title: title, lines: $0, theme: settings.theme)
+            }
+        }
+        if let cached, Date.now.timeIntervalSince(cached.date) < refreshGap {
+            return cached
+        }
+        let news = News(settings: settings, maxReads: maxReads)
+        await news.refresh()
+        if news.headlines.isEmpty, let cached, !cached.lines.isEmpty {
+            return cached
+        }
+        if !news.headlines.isEmpty {
+            PageCache(news: news).save(to: defaults)
+        }
         return HeadlinePage(
-            date: .now, title: title, lines: Array(lines), failed: news.headlines.isEmpty, theme: settings.theme)
+            date: .now, title: title, lines: PageCache.lines(news, shelf: choice.shelf),
+            failed: news.headlines.isEmpty, theme: settings.theme)
     }
 }
