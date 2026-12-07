@@ -162,3 +162,35 @@ struct NewsReadCapTests {
         #expect(await gauge.peak == 3)
     }
 }
+
+// NewsUnreachableTests checks that News reports an unreachable network only when every feed failed.
+@MainActor
+struct NewsUnreachableTests {
+    // everyFeedFailing is unreachable when every feed read fails.
+    @Test func everyFeedFailing() async {
+        var settings = Settings()
+        settings.interest = Dictionary(uniqueKeysWithValues: Topic.choosable.map { ($0, Interest.off) })
+        settings.follows = [Follow(name: "One", query: "one"), Follow(name: "Two", query: "two")]
+        let fetch: Fetch = { _ in throw FeedError.status(503) }
+        let news = News(settings: settings, fetch: fetch)
+        await news.refresh()
+        #expect(news.unreachable)
+    }
+
+    // oneFeedAnswering is reachable when at least one feed answers, and before any refresh.
+    @Test func oneFeedAnswering() async {
+        var settings = Settings()
+        settings.interest = Dictionary(uniqueKeysWithValues: Topic.choosable.map { ($0, Interest.off) })
+        settings.follows = [Follow(name: "One", query: "one"), Follow(name: "Two", query: "two")]
+        #expect(!News(settings: settings).unreachable)
+        let fetch: Fetch = { url in
+            if url.absoluteString.contains("one") { throw FeedError.status(503) }
+            return Data(
+                "<rss><channel><item><title>Two wins the cup</title><link>https://example.com/1</link><source>Wire</source></item></channel></rss>"
+                    .utf8)
+        }
+        let news = News(settings: settings, fetch: fetch)
+        await news.refresh()
+        #expect(!news.unreachable)
+    }
+}

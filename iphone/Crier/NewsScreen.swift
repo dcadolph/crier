@@ -97,6 +97,10 @@ struct NewsScreen: View {
             ContentUnavailableView(
                 "No Major Stories", systemImage: "flame",
                 description: Text("A story is major once \(desk.settings.alerts.minOutlets) outlets carry it."))
+        } else if desk.news.unreachable {
+            ContentUnavailableView(
+                "Crier Could Not Reach the News", systemImage: "wifi.slash",
+                description: Text(desk.news.failures.values.sorted().first ?? "Pull down to try again."))
         } else {
             ContentUnavailableView(
                 "Nothing Here Yet", systemImage: "newspaper",

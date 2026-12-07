@@ -56,6 +56,12 @@ public final class News {
     public private(set) var updated: Date?
     // failures maps a feed id to why its last read failed, in plain words.
     public private(set) var failures: [String: String] = [:]
+    // lastReadCount is how many feeds the last refresh tried to read.
+    @ObservationIgnored private var lastReadCount = 0
+    // unreachable reports whether the last refresh read every feed and every read failed, leaving nothing to show.
+    public var unreachable: Bool {
+        updated != nil && headlines.isEmpty && held.isEmpty && lastReadCount > 0 && failures.count == lastReadCount
+    }
     // refreshing reports whether a refresh is running.
     public private(set) var refreshing = false
 
@@ -156,6 +162,7 @@ public final class News {
         let ids = Set(sources.map(\.id))
         cache = cache.filter { ids.contains($0.key) }
         failures = failed
+        lastReadCount = sources.count
         rebuild(sources: sources, now: Date())
         updated = Date()
         refreshed += 1
@@ -307,11 +314,20 @@ public final class News {
         case let error as URLError:
             switch error.code {
             case .appTransportSecurityRequiresSecureConnection:
-                return "The feed sends Crier to a plain http address, which macOS blocks. Use its https address."
+                #if os(macOS)
+                    return "The feed sends Crier to a plain http address, which macOS blocks. Use its https address."
+                #else
+                    return
+                        "The feed sends Crier to a plain http address, which the system blocks. Use its https address."
+                #endif
             case .timedOut:
                 return "The feed took longer than 20 seconds to answer."
             case .notConnectedToInternet, .networkConnectionLost:
-                return "The Mac is offline."
+                #if os(macOS)
+                    return "The Mac is offline."
+                #else
+                    return "This device is offline."
+                #endif
             case .cannotFindHost, .dnsLookupFailed:
                 return "The feed's server could not be found."
             case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate:
@@ -328,7 +344,11 @@ public final class News {
     // other than 200.
     public nonisolated static func download(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("Crier/0.1 (macOS news ticker)", forHTTPHeaderField: "User-Agent")
+        #if os(macOS)
+            request.setValue("Crier/1.0 (macOS news ticker)", forHTTPHeaderField: "User-Agent")
+        #else
+            request.setValue("Crier/1.0 (iOS news reader)", forHTTPHeaderField: "User-Agent")
+        #endif
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw FeedError.status(http.statusCode)
