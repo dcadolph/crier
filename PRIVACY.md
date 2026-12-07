@@ -1,31 +1,40 @@
 # Crier Privacy Policy
 
-Effective December 1, 2026.
+Effective December 7, 2026.
+
+This policy covers Crier on Mac, iPhone, and iPad.
 
 Crier collects nothing about you. It has no account, no analytics, no ads, no tracking, and no server of its
 own. Nothing you do in Crier is sent to its developer.
 
-## What leaves your Mac
+## What leaves your device
 
-- **News feeds.** Crier downloads each news feed straight from the outlet that publishes it, and from any
-  RSS or Atom feed you add. Each outlet sees an ordinary web request from your Mac, the same as visiting its
-  site.
-- **Stories you open.** Clicking a headline opens the story in your web browser, under that site's own
+- **News feeds.** Crier downloads each news feed straight from the service that publishes it, either a news
+  outlet or Google News, and from any RSS or Atom feed you add. Each one sees an ordinary web request from
+  your device, the same as visiting its site. The iPhone and iPad app may also read the feeds in the
+  background, when iOS allows it, to keep the widget current.
+- **What you follow.** Each team or subject you follow is a Google News search for the words you give it.
+  Those words are sent to Google News every time Crier reads the news.
+- **Stories you open.** Opening a headline opens the story in your web browser, under that site's own
   privacy policy.
-- **Emergency warnings, only when you turn them on.** Emergency mode is off until you turn it on. When it is
-  on, Crier sends one approximate point to the National Weather Service (api.weather.gov) to ask for warnings
-  there. The point is either this Mac's location, rounded to about a kilometer, or the center of a US ZIP
-  code you type. A ZIP code is turned into that point by Apple's geocoding service, which macOS provides.
-  Location is asked for only when you turn emergency warnings on without typing a ZIP code.
+- **Emergency warnings, Mac only, and only when you turn them on.** Emergency mode is off until you turn it
+  on. When it is on, Crier sends one approximate point to the National Weather Service (api.weather.gov) to
+  ask for warnings there. The point is either your Mac's location, rounded to about a kilometer, or the
+  center of a US ZIP code you type. A ZIP code is turned into that point by Apple's geocoding service, which
+  macOS provides. Location is asked for only when you turn emergency warnings on without typing a ZIP code.
+  The iPhone and iPad app has no emergency mode and never asks for your location.
 
-## What stays on your Mac
+## What stays on your device
 
 Your settings, the teams and subjects you follow, the feeds you add, and the stories you save stay on your
-Mac. Crier never uploads them.
+device. On iPhone and iPad, the Crier widget reads the same settings and headlines from storage the app shares
+with it on that device. Crier never uploads any of it. Crier keeps no cookies and no web cache from the news feeds
+it reads.
 
 ## Notifications
 
-Major story and emergency notifications are made on your Mac by macOS. They are not sent through any server.
+On the Mac, major story and emergency notifications are made on your Mac by macOS. They are not sent through
+any server. The iPhone and iPad app sends no notifications.
 
 ## Changes
 
