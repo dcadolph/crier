@@ -7,10 +7,11 @@ import CrierKit
 struct CrierApp: App {
     // desk holds the app's state.
     @State private var desk = Desk()
-    // phase says whether the app is in front, to read the feeds only while it is.
+    // phase says whether the app is in front, to read the feeds on the timer only while it is.
     @Environment(\.scenePhase) private var phase
 
-    // body lays out the tabs and starts and stops reading as the app comes and goes.
+    // body lays out the tabs, starts and stops reading as the app comes and goes, and reads the feeds when iOS
+    // wakes the app in the background to keep the widget current.
     var body: some Scene {
         WindowGroup {
             TabView {
@@ -26,12 +27,16 @@ struct CrierApp: App {
                 UIApplication.shared.open(url)
             }
         }
+        .backgroundTask(.appRefresh(Desk.refreshTask)) { [desk] in
+            await desk.backgroundRefresh()
+        }
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
             case .active:
                 desk.wake()
             case .background:
                 desk.sleep()
+                desk.schedule()
             default:
                 break
             }

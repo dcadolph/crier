@@ -1,6 +1,7 @@
 import AppIntents
 import SwiftUI
 import WidgetKit
+import os
 
 import CrierKit
 
@@ -70,12 +71,16 @@ struct PickShelf: WidgetConfigurationIntent {
     var shelf: ShelfChoice
 }
 
-// HeadlinesTimeline reads the feeds for each page and asks for the next one after refreshGap.
+// HeadlinesTimeline shows the headlines the app last read, or reads the feeds itself when those are old and its
+// memory allows, and asks for the next page after refreshGap.
 struct HeadlinesTimeline: AppIntentTimelineProvider {
-    // refreshGap is how long a page stays up before the widget reads again. iOS may wait longer.
-    static let refreshGap: TimeInterval = 30 * 60
-    // most is the most headlines any family draws.
-    static let most = 6
+    // maxReads is how many feeds the widget reads at once, kept low for the widget's small memory.
+    static let maxReads = 3
+    // timeout is how long the widget waits for one feed.
+    static let timeout: TimeInterval = 10
+
+    // gate is the last page asked for, so every widget waits its turn and only one reads the feeds at a time.
+    @MainActor private static var gate: Task<HeadlinePage, Never>?
 
     // placeholder is the widget before its data loads.
     func placeholder(in context: Context) -> HeadlinePage {
@@ -84,28 +89,81 @@ struct HeadlinesTimeline: AppIntentTimelineProvider {
 
     // snapshot is the widget in the gallery, drawn from sample headlines so it shows at once.
     func snapshot(for configuration: PickShelf, in context: Context) async -> HeadlinePage {
-        context.isPreview ? HeadlinePage.sample : await Self.read(configuration.shelf)
+        context.isPreview ? HeadlinePage.sample : await Self.page(configuration.shelf)
     }
 
-    // timeline reads the feeds once and holds the page until refreshGap passes.
+    // timeline makes one page and holds it until refreshGap after its headlines were read, and at least soonest.
     func timeline(for configuration: PickShelf, in context: Context) async -> Timeline<HeadlinePage> {
-        let page = await Self.read(configuration.shelf)
-        return Timeline(entries: [page], policy: .after(page.date.addingTimeInterval(Self.refreshGap)))
+        let page = await Self.page(configuration.shelf)
+        let next = max(
+            page.date.addingTimeInterval(PageCache.refreshGap), Date.now.addingTimeInterval(PageCache.soonest))
+        return Timeline(entries: [page], policy: .after(next))
     }
 
-    // read reads every feed with the reader's settings from the app and returns the shelf's top headlines.
+    // page waits for the pages asked for before it, then makes the shelf's page, so several widgets never read
+    // the feeds at once.
     @MainActor
-    static func read(_ choice: ShelfChoice) async -> HeadlinePage {
-        let settings = Store.settings(Store.shared())
-        let news = News(settings: settings)
-        await news.refresh()
-        let lines = news.rows(for: choice.shelf).prefix(most).map { row in
-            HeadlinePage.Line(
-                id: row.id, title: row.title, outlet: row.source, outlets: row.outlets, major: row.entry.major,
-                link: row.entry.headline.lead.link)
+    static func page(_ choice: ShelfChoice) async -> HeadlinePage {
+        let previous = gate
+        let turn = Task { @MainActor in
+            _ = await previous?.value
+            return await make(choice)
         }
+        gate = turn
+        return await turn.value
+    }
+
+    // make returns the shelf's page by the plan: the app's headlines while they are current, the app's headlines
+    // however old while memory is short, or a full read of the feeds. A read stopped for memory or not sound is
+    // thrown away for the app's headlines, so the widget never shows a partial read.
+    @MainActor
+    static func make(_ choice: ShelfChoice) async -> HeadlinePage {
+        let defaults = Store.shared()
+        let settings = Store.settings(defaults)
         let title = ShelfChoice.caseDisplayRepresentations[choice].map { String(localized: $0.title) } ?? "News"
-        return HeadlinePage(
-            date: .now, title: title, lines: Array(lines), failed: news.headlines.isEmpty, theme: settings.theme)
+        let cache = PageCache.load(defaults)
+        let cached = cache.flatMap { cache in
+            cache.lines(for: choice.shelf).map {
+                HeadlinePage(date: cache.date, title: title, lines: $0, theme: settings.theme)
+            }
+        }
+        let plan = PageCache.plan(
+            cache: cached?.date, note: WidgetRead.load(defaults), tight: Memory.tight, now: .now)
+        switch plan {
+        case .cache:
+            if let cached {
+                return cached
+            }
+        case .rest:
+            break
+        case .read:
+            let stopped = OSAllocatedUnfairLock(initialState: false)
+            let wait = Self.timeout
+            let fetch: Fetch = { url in
+                if stopped.withLock({ $0 }) || Memory.tight {
+                    stopped.withLock { $0 = true }
+                    throw CancellationError()
+                }
+                return try await News.download(url, timeout: wait)
+            }
+            let news = News(settings: settings, fetch: fetch, maxReads: maxReads)
+            await news.refresh()
+            let halted = stopped.withLock { $0 }
+            let feeds = news.settings.sources.count
+            WidgetRead(date: .now, feeds: feeds, read: max(0, feeds - news.failures.count), stopped: halted)
+                .save(to: defaults)
+            if !halted, PageCache.sound(news) {
+                let fresh = PageCache(news: news)
+                fresh.save(to: defaults)
+                return HeadlinePage(
+                    date: fresh.date, title: title, lines: PageCache.lines(news, shelf: choice.shelf),
+                    theme: settings.theme)
+            }
+        }
+        guard var cached else {
+            return HeadlinePage(date: .now, title: title, lines: [], failed: true, theme: settings.theme)
+        }
+        cached.stale = Date.now.timeIntervalSince(cached.date) > PageCache.staleAfter
+        return cached
     }
 }

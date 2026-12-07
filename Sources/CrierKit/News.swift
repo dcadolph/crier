@@ -56,6 +56,12 @@ public final class News {
     public private(set) var updated: Date?
     // failures maps a feed id to why its last read failed, in plain words.
     public private(set) var failures: [String: String] = [:]
+    // lastReadCount is how many feeds the last refresh tried to read.
+    @ObservationIgnored private var lastReadCount = 0
+    // unreachable reports whether the last refresh read every feed and every read failed, leaving nothing to show.
+    public var unreachable: Bool {
+        updated != nil && headlines.isEmpty && held.isEmpty && lastReadCount > 0 && failures.count == lastReadCount
+    }
     // refreshing reports whether a refresh is running.
     public private(set) var refreshing = false
 
@@ -67,6 +73,9 @@ public final class News {
 
     // fetch reads one feed.
     @ObservationIgnored private let fetch: Fetch
+    // maxReads is how many feeds are read at once. Each read holds its whole feed in memory until it is
+    // parsed, so the cap bounds memory, which matters most in a widget extension.
+    @ObservationIgnored private let maxReads: Int
     // cache keeps each feed's last good stories, so one failed read never empties the ticker.
     @ObservationIgnored private var cache: [String: [Story]] = [:]
     // loop is the timer task.
@@ -83,10 +92,13 @@ public final class News {
     // freshness is how old a story may be and stay in the ticker.
     public static let freshness: TimeInterval = 24 * 3600
 
-    // init builds the model. fetch defaults to a plain HTTPS read.
-    public init(settings: Settings = Settings(), fetch: @escaping Fetch = News.download) {
+    // init builds the model. fetch defaults to a plain HTTPS read, and maxReads caps the feeds read at once.
+    public init(
+        settings: Settings = Settings(), fetch: @escaping Fetch = { try await News.download($0) }, maxReads: Int = 6
+    ) {
         self.settings = settings
         self.fetch = fetch
+        self.maxReads = max(1, maxReads)
     }
 
     // start refreshes now and then on the settings' interval until stop.
@@ -107,7 +119,7 @@ public final class News {
         loop = nil
     }
 
-    // refresh reads every feed at once, then rebuilds the headlines and entries.
+    // refresh reads every feed, at most maxReads at a time, then rebuilds the headlines and entries.
     public func refresh() async {
         guard !refreshing else {
             return
@@ -116,19 +128,27 @@ public final class News {
         defer { refreshing = false }
         let sources = settings.sources
         let fetch = fetch
+        let window = maxReads
         let results = await withTaskGroup(of: (Source, Result<[Story], Error>).self) { group in
-            for source in sources {
-                group.addTask {
-                    do {
-                        return (source, .success(try FeedParser.parse(try await fetch(source.url), source: source)))
-                    } catch {
-                        return (source, .failure(error))
-                    }
+            var waiting = sources[...]
+            let read: @Sendable (Source) async -> (Source, Result<[Story], Error>) = { source in
+                do {
+                    return (source, .success(try FeedParser.parse(try await fetch(source.url), source: source)))
+                } catch {
+                    return (source, .failure(error))
                 }
             }
+            for source in waiting.prefix(window) {
+                group.addTask { await read(source) }
+            }
+            waiting = waiting.dropFirst(window)
             var all: [(Source, Result<[Story], Error>)] = []
             for await result in group {
                 all.append(result)
+                if let source = waiting.first {
+                    waiting = waiting.dropFirst()
+                    group.addTask { await read(source) }
+                }
             }
             return all
         }
@@ -144,6 +164,7 @@ public final class News {
         let ids = Set(sources.map(\.id))
         cache = cache.filter { ids.contains($0.key) }
         failures = failed
+        lastReadCount = sources.count
         rebuild(sources: sources, now: Date())
         updated = Date()
         refreshed += 1
@@ -295,11 +316,20 @@ public final class News {
         case let error as URLError:
             switch error.code {
             case .appTransportSecurityRequiresSecureConnection:
-                return "The feed sends Crier to a plain http address, which macOS blocks. Use its https address."
+                #if os(macOS)
+                    return "The feed sends Crier to a plain http address, which macOS blocks. Use its https address."
+                #else
+                    return
+                        "The feed sends Crier to a plain http address, which the system blocks. Use its https address."
+                #endif
             case .timedOut:
                 return "The feed took longer than 20 seconds to answer."
             case .notConnectedToInternet, .networkConnectionLost:
-                return "The Mac is offline."
+                #if os(macOS)
+                    return "The Mac is offline."
+                #else
+                    return "This device is offline."
+                #endif
             case .cannotFindHost, .dnsLookupFailed:
                 return "The feed's server could not be found."
             case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate:
@@ -312,12 +342,27 @@ public final class News {
         }
     }
 
+    // session reads every feed. It keeps no cache, cookies, or credentials, so a read leaves nothing on disk,
+    // and one session serves every read, since a session per read takes more memory.
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
     // download reads a web address with a short timeout and a plain user agent, and refuses any status
     // other than 200.
-    public nonisolated static func download(_ url: URL) async throws -> Data {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("Crier/0.1 (macOS news ticker)", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+    public nonisolated static func download(_ url: URL, timeout: TimeInterval = 20) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        #if os(macOS)
+            request.setValue("Crier/1.0 (macOS news ticker)", forHTTPHeaderField: "User-Agent")
+        #else
+            request.setValue("Crier/1.0 (iOS news reader)", forHTTPHeaderField: "User-Agent")
+        #endif
+        let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw FeedError.status(http.statusCode)
         }

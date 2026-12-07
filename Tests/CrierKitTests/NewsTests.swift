@@ -117,3 +117,80 @@ struct NewsTests {
         #expect(news.headlines.map(\.outlets.count) == [4, 2, 3])
     }
 }
+
+// Gauge counts feed reads in flight and keeps the peak.
+private actor Gauge {
+    // now is the reads in flight.
+    private(set) var now = 0
+    // peak is the most reads in flight at once.
+    private(set) var peak = 0
+    // total is every read started.
+    private(set) var total = 0
+
+    // begin marks a read started.
+    func begin() {
+        now += 1
+        total += 1
+        peak = max(peak, now)
+    }
+
+    // end marks a read finished.
+    func end() {
+        now -= 1
+    }
+}
+
+// NewsReadCapTests checks that a refresh never reads more feeds at once than its cap.
+@MainActor
+struct NewsReadCapTests {
+    // A refresh of ten feeds with a cap of three reads all ten, never more than three at a time.
+    @Test func readsAtMostTheCapAtOnce() async {
+        var settings = Settings()
+        settings.interest = Dictionary(uniqueKeysWithValues: Topic.choosable.map { ($0, Interest.off) })
+        settings.follows = (1...10).map { Follow(name: "Follow \($0)", query: "word\($0)") }
+        let gauge = Gauge()
+        let fetch: Fetch = { _ in
+            await gauge.begin()
+            try? await Task.sleep(for: .milliseconds(20))
+            await gauge.end()
+            return Data("<rss><channel></channel></rss>".utf8)
+        }
+        let news = News(settings: settings, fetch: fetch, maxReads: 3)
+        await news.refresh()
+        #expect(settings.sources.count == 10)
+        #expect(await gauge.total == 10)
+        #expect(await gauge.peak == 3)
+    }
+}
+
+// NewsUnreachableTests checks that News reports an unreachable network only when every feed failed.
+@MainActor
+struct NewsUnreachableTests {
+    // everyFeedFailing is unreachable when every feed read fails.
+    @Test func everyFeedFailing() async {
+        var settings = Settings()
+        settings.interest = Dictionary(uniqueKeysWithValues: Topic.choosable.map { ($0, Interest.off) })
+        settings.follows = [Follow(name: "One", query: "one"), Follow(name: "Two", query: "two")]
+        let fetch: Fetch = { _ in throw FeedError.status(503) }
+        let news = News(settings: settings, fetch: fetch)
+        await news.refresh()
+        #expect(news.unreachable)
+    }
+
+    // oneFeedAnswering is reachable when at least one feed answers, and before any refresh.
+    @Test func oneFeedAnswering() async {
+        var settings = Settings()
+        settings.interest = Dictionary(uniqueKeysWithValues: Topic.choosable.map { ($0, Interest.off) })
+        settings.follows = [Follow(name: "One", query: "one"), Follow(name: "Two", query: "two")]
+        #expect(!News(settings: settings).unreachable)
+        let fetch: Fetch = { url in
+            if url.absoluteString.contains("one") { throw FeedError.status(503) }
+            return Data(
+                "<rss><channel><item><title>Two wins the cup</title><link>https://example.com/1</link><source>Wire</source></item></channel></rss>"
+                    .utf8)
+        }
+        let news = News(settings: settings, fetch: fetch)
+        await news.refresh()
+        #expect(!news.unreachable)
+    }
+}

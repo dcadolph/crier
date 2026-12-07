@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Foundation
 import Observation
 import WidgetKit
@@ -21,6 +22,9 @@ final class Desk {
         }
     }
 
+    // refreshTask names the background task that reads the feeds to keep the widget current.
+    static let refreshTask = "com.dcadolph.crier.refresh"
+
     // news reads the feeds and ranks the headlines.
     let news: News
     // saved holds the stories the reader starred.
@@ -32,13 +36,45 @@ final class Desk {
     @ObservationIgnored private let defaults: UserDefaults
 
     // init loads the saved settings, or the defaults when none are saved or they fail to decode. Alerts and
-    // emergency mode are always off on iPhone.
-    init(defaults: UserDefaults = Store.shared(), savedFile: URL? = Desk.savedFile) {
+    // emergency mode are always off on iPhone. fetch reads one feed.
+    init(
+        defaults: UserDefaults = Store.shared(), savedFile: URL? = Desk.savedFile,
+        fetch: @escaping Fetch = { try await News.download($0) }
+    ) {
         let loaded = Store.settings(defaults)
         self.defaults = defaults
         settings = loaded
-        news = News(settings: loaded)
+        news = News(settings: loaded, fetch: fetch)
         saved = SavedStories(file: savedFile)
+        news.onRefresh = { [weak self] _, _ in
+            self?.publish()
+        }
+    }
+
+    // publish hands the widget the top headlines of every shelf it can show, unless the read was not sound, so a
+    // failed read never replaces good headlines. WidgetKit does not count a reload asked for while the app is in
+    // front against the widget's budget.
+    func publish() {
+        guard PageCache.sound(news) else {
+            return
+        }
+        PageCache(news: news).save(to: defaults)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // schedule asks iOS to wake the app in the background after refreshGap to read the feeds for the widget.
+    // iOS picks the actual time, and may never wake it.
+    func schedule() {
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: PageCache.refreshGap)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    // backgroundRefresh reads the feeds while iOS has woken the app in the background, after asking for the
+    // next wake. A sound read is published to the widget.
+    func backgroundRefresh() async {
+        schedule()
+        await news.refresh()
     }
 
     // savedFile is Application Support/Crier/saved.json, which holds the saved stories.

@@ -74,17 +74,18 @@ public enum Placement {
     // minWidth is the narrowest ticker worth showing. With less room than this the ticker hides.
     public static let minWidth: CGFloat = 120
 
-    // frames returns the ticker panels' frames, left to right, or none when the menu bar is hidden or too full to
-    // hold the ticker. Fill takes every open stretch on the position's side, so a ticker split by Fuginaut's clock
+    // frames returns the ticker panels' frames, left to right, or none when the menu bar is hidden. A menu bar too
+    // full to hold the ticker puts it in the strip below the bar, so the ticker never vanishes for want of room. Fill takes every open stretch on the position's side, so a ticker split by Fuginaut's clock
     // or the notch runs on both sides of it. The strip and a fixed width take one frame.
     public static func frames(bar: Bar, settings: Settings, room: Room = Room()) -> [CGRect] {
         guard bar.height > 0 else {
             return []
         }
         let band = bar.band
+        let strip = CGRect(x: band.minX, y: band.minY - stripHeight, width: band.width, height: stripHeight)
         switch settings.place {
         case .belowMenuBar:
-            return [CGRect(x: band.minX, y: band.minY - stripHeight, width: band.width, height: stripHeight)]
+            return [strip]
         case .menuBar:
             let open = spans(bar: bar, room: room)
             let anchor = band.midX + CGFloat(settings.offset)
@@ -94,9 +95,10 @@ public enum Placement {
                 : fitted(open, anchor: anchor, position: settings.position, width: CGFloat(settings.width)).map {
                     [$0]
                 } ?? []
-            return chosen.filter { $0.width >= minWidth }.map {
+            let frames = chosen.filter { $0.width >= minWidth }.map {
                 CGRect(x: $0.lo, y: band.minY, width: $0.width, height: band.height)
             }
+            return frames.isEmpty ? [strip] : frames
         }
     }
 

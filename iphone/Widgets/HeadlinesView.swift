@@ -13,40 +13,26 @@ struct HeadlinePage: TimelineEntry {
     let lines: [Line]
     // failed reports that no feed could be read.
     var failed = false
+    // stale reports that the headlines are older than PageCache.staleAfter, from the app's last read.
+    var stale = false
     // theme is the reader's colors from the app, or nil for the system's own.
     var theme: BandTheme?
 
     // Line is one headline as the widget draws it.
-    struct Line: Identifiable {
-        // id is the headline's id.
-        let id: String
-        // title is the lead story's title.
-        let title: String
-        // outlet is the lead story's outlet.
-        let outlet: String
-        // outlets is how many outlets carry the headline.
-        let outlets: Int
-        // major reports whether the headline passes the alert rules.
-        let major: Bool
-        // link opens the lead story.
-        let link: URL
-    }
+    typealias Line = PageLine
 }
 
 extension HeadlinePage {
-    // sample is made-up headlines for the gallery and the placeholder, as long as real ones run.
+    // sample is invented headlines naming no real people or outlets, for the gallery and the placeholder.
     static var sample: HeadlinePage {
         let link = URL(string: "https://douglasadolph.com/crier/")!
         let lines: [(String, String, Int, Bool)] = [
-            ("Labor market slams on brakes as jobs fell by 6,000 in November; unemployment at 4.6%", "CNBC", 7, true),
-            ("Five dead at Russian nuclear arms research site after blast, officials say", "Reuters", 5, false),
-            ("Elizabeth Warren blasts Jensen Huang over chip sales to China", "CBS News", 5, false),
-            (
-                "Democrats will reach largest House majority since 1990 after flipping Minnesota seat", "The Guardian",
-                5, false
-            ),
-            ("France and Britain row with Russia over Macron-Burnham call", "Euronews", 4, false),
-            ("Rover finds layered rock in an old lake bed on Mars", "Space.com", 3, false),
+            ("Central bank holds rates steady as hiring slows", "Business Desk", 7, true),
+            ("Lawmakers reach late deal to keep the government open", "Politics Desk", 6, false),
+            ("Ceasefire talks resume after a week of heavy fighting", "World Desk", 5, false),
+            ("New phone chip promises a full day more battery life", "Tech Desk", 5, false),
+            ("Rover finds layered rock in an old lake bed", "Space Desk", 4, false),
+            ("Study links deep sleep to sharper memory in older adults", "Science Desk", 3, false),
         ]
         return HeadlinePage(
             date: .now, title: "All News",
@@ -91,7 +77,7 @@ struct HeadlinesView: View {
     @ViewBuilder private var layout: some View {
         switch family {
         case .accessoryInline:
-            Text(page.lines.first?.title ?? "No headlines")
+            Text(page.lines.first?.title ?? "No headlines").widgetURL(page.lines.first?.link)
         case .accessoryRectangular:
             rectangular
         default:
@@ -106,6 +92,12 @@ struct HeadlinesView: View {
         case .systemMedium: 3
         default: 6
         }
+    }
+
+    // asksToOpen reports whether the last row gives way to asking the reader to open the app, which the medium
+    // and large widgets do when the headlines are stale.
+    private var asksToOpen: Bool {
+        page.stale && family != .systemSmall
     }
 
     // titleFont is the headline type for the family.
@@ -143,9 +135,15 @@ struct HeadlinesView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(accent)
                 Spacer()
-                Text(page.date, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Group {
+                    if page.stale {
+                        Text(page.date, format: .dateTime.weekday(.abbreviated).hour().minute())
+                    } else {
+                        Text(page.date, style: .time)
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
             if page.lines.isEmpty {
                 Spacer()
@@ -154,17 +152,24 @@ struct HeadlinesView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             } else {
-                ForEach(page.lines.prefix(count)) { line in
+                ForEach(page.lines.prefix(asksToOpen ? count - 1 : count)) { line in
                     Link(destination: line.link) {
                         row(line)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .multilineTextAlignment(.leading)
                     }
                 }
+                if asksToOpen {
+                    Text("Open Crier to update")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Small widgets ignore per-row links, so a tap opens the top story.
+        .widgetURL(family == .systemSmall ? page.lines.first?.link : nil)
     }
 
     // row draws one headline: a red mark when major, its title, and on the large widget its outlet and count.

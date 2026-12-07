@@ -15,10 +15,15 @@ enum Store {
         guard let group = UserDefaults(suiteName: group) else {
             return .standard
         }
-        if group.data(forKey: key) == nil, let old = UserDefaults.standard.data(forKey: key) {
-            group.set(old, forKey: key)
-        }
+        migrate(from: .standard, to: group)
         return group
+    }
+
+    // migrate copies the settings in old into group when group has none saved yet.
+    static func migrate(from old: UserDefaults, to group: UserDefaults) {
+        if group.data(forKey: key) == nil, let data = old.data(forKey: key) {
+            group.set(data, forKey: key)
+        }
     }
 
     // settings reads the settings from defaults, or the defaults when none are saved or they fail to decode.

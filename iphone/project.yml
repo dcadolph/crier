@@ -35,6 +35,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+        BGTaskSchedulerPermittedIdentifiers: [com.dcadolph.crier.refresh]
+        UIBackgroundModes: [fetch]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dcadolph.crier
@@ -57,6 +59,7 @@ targets:
     sources:
       - path: Widgets
       - path: Crier/Store.swift
+      - path: Crier/Pages.swift
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:

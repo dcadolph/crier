@@ -8,7 +8,7 @@ ARCH_FLAGS := $(foreach arch,$(ARCHS),--arch $(arch))
 ZIP ?= .build/Crier.zip
 DMG ?= .build/Crier.dmg
 DMGBUILD ?= dmgbuild
-FORMAT_PATHS := Package.swift Sources Tests iphone/Crier iphone/CrierPhoneTests
+FORMAT_PATHS := Package.swift Sources Tests iphone/Crier iphone/CrierPhoneTests iphone/Widgets
 # SWIFT_FLAGS adds compiler flags to the app build. The dev target sets CRIER_DRILL, and releases never do.
 SWIFT_FLAGS ?=
 
@@ -160,10 +160,13 @@ iphone:
 	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone \
 		-destination 'generic/platform=iOS Simulator' -derivedDataPath .build/iphone -quiet build
 
-# iphone-test runs the iPhone app's tests on the simulator named by IPHONE_SIM.
+# IPHONE_DEST is the simulator iphone-test runs on. Pass an id when two simulators share a name.
+IPHONE_DEST ?= platform=iOS Simulator,name=$(IPHONE_SIM)
+
+# iphone-test runs the iPhone app's tests on the simulator IPHONE_DEST names.
 iphone-test: iphone
 	xcodebuild -project iphone/CrierPhone.xcodeproj -scheme CrierPhone \
-		-destination 'platform=iOS Simulator,name=$(IPHONE_SIM)' -derivedDataPath .build/iphone -quiet test
+		-destination '$(IPHONE_DEST)' -derivedDataPath .build/iphone -quiet test
 
 # iphone-appstore archives a release build of the iPhone and iPad app and exports the package for App Store
 # Connect to IPHONE_EXPORT, ready for Transporter. It submits nothing. Release signing is manual with the

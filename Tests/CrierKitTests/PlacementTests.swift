@@ -143,17 +143,34 @@ struct PlacementTests {
         #expect(one(Placement.frames(bar: wide, settings: menuBar(.center), room: room))?.minX == 2260)
     }
 
-    // tightShrinks fits a ticker wider than any open stretch into the widest one, and hides it when even that is
-    // too narrow.
+    // tightShrinks fits a ticker wider than any open stretch into the widest one, and moves it to the strip below
+    // the bar when even that is too narrow.
     @Test func tightShrinks() {
         let clocked = Room(menus: 900, items: 700, obstacles: [clock])
         let frame = one(Placement.frames(bar: wide, settings: menuBar(.center, width: 3000), room: clocked))
         #expect(frame?.minX == 2652)
         #expect(frame?.maxX == 4408)
         let full = Room(menus: 2400, items: 2500, obstacles: [clock])
-        #expect(one(Placement.frames(bar: wide, settings: menuBar(.center), room: full)) == nil)
+        let strip = CGRect(x: 0, y: 1386, width: 5120, height: Placement.stripHeight)
+        #expect(Placement.frames(bar: wide, settings: menuBar(.center), room: full) == [strip])
         #expect(
-            one(Placement.frames(bar: wide, settings: menuBar(.center), room: Room(menus: 3000, items: 3000))) == nil)
+            Placement.frames(bar: wide, settings: menuBar(.center), room: Room(menus: 3000, items: 3000)) == [strip])
+    }
+
+    // crowdedNotchFallsBelow puts the ticker in the strip below the bar on a 13-inch notched laptop whose app menus
+    // reach the notch while the store build keeps its share of the bar for status items, so it never vanishes.
+    @Test func crowdedNotchFallsBelow() {
+        let air = Bar(
+            frame: CGRect(x: 0, y: 0, width: 1470, height: 956), height: 37,
+            notch: CGRect(x: 642, y: 919, width: 186, height: 37))
+        let items = Room.itemsFloor(width: air.frame.width, setting: 0)
+        let roomy = Placement.frames(
+            bar: air, settings: menuBar(.center, fill: true), room: Room(menus: 300, items: items))
+        #expect(roomy.count == 1)
+        #expect(roomy.first?.maxY == 956)
+        let crowded = Placement.frames(
+            bar: air, settings: menuBar(.center, fill: true), room: Room(menus: 540, items: items))
+        #expect(crowded == [CGRect(x: 0, y: 919 - Placement.stripHeight, width: 1470, height: Placement.stripHeight)])
     }
 
     // one returns the only frame, failing when there is more than one.
