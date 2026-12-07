@@ -197,7 +197,7 @@ struct SourcesScreen: View {
                         ForEach(feeds) { feed in
                             Toggle(isOn: reading(feed)) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(feed.outlet ?? feed.url.host() ?? feed.id)
+                                    Text(feed.name)
                                     if let failure = desk.news.failures[feed.id] {
                                         Text(failure)
                                             .font(.caption)
