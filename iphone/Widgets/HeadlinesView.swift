@@ -21,19 +21,16 @@ struct HeadlinePage: TimelineEntry {
 }
 
 extension HeadlinePage {
-    // sample is made-up headlines for the gallery and the placeholder, as long as real ones run.
+    // sample is invented headlines naming no real people or outlets, for the gallery and the placeholder.
     static var sample: HeadlinePage {
         let link = URL(string: "https://douglasadolph.com/crier/")!
         let lines: [(String, String, Int, Bool)] = [
-            ("Labor market slams on brakes as jobs fell by 6,000 in November; unemployment at 4.6%", "CNBC", 7, true),
-            ("Five dead at Russian nuclear arms research site after blast, officials say", "Reuters", 5, false),
-            ("Elizabeth Warren blasts Jensen Huang over chip sales to China", "CBS News", 5, false),
-            (
-                "Democrats will reach largest House majority since 1990 after flipping Minnesota seat", "The Guardian",
-                5, false
-            ),
-            ("France and Britain row with Russia over Macron-Burnham call", "Euronews", 4, false),
-            ("Rover finds layered rock in an old lake bed on Mars", "Space.com", 3, false),
+            ("Central bank holds rates steady as hiring slows", "Business Desk", 7, true),
+            ("Lawmakers reach late deal to keep the government open", "Politics Desk", 6, false),
+            ("Ceasefire talks resume after a week of heavy fighting", "World Desk", 5, false),
+            ("New phone chip promises a full day more battery life", "Tech Desk", 5, false),
+            ("Rover finds layered rock in an old lake bed", "Space Desk", 4, false),
+            ("Study links deep sleep to sharper memory in older adults", "Science Desk", 3, false),
         ]
         return HeadlinePage(
             date: .now, title: "All News",
@@ -78,7 +75,7 @@ struct HeadlinesView: View {
     @ViewBuilder private var layout: some View {
         switch family {
         case .accessoryInline:
-            Text(page.lines.first?.title ?? "No headlines")
+            Text(page.lines.first?.title ?? "No headlines").widgetURL(page.lines.first?.link)
         case .accessoryRectangular:
             rectangular
         default:
@@ -152,6 +149,8 @@ struct HeadlinesView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Small widgets ignore per-row links, so a tap opens the top story.
+        .widgetURL(family == .systemSmall ? page.lines.first?.link : nil)
     }
 
     // row draws one headline: a red mark when major, its title, and on the large widget its outlet and count.
