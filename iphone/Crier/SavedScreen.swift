@@ -7,11 +7,18 @@ struct SavedScreen: View {
     // desk holds the app's state.
     let desk: Desk
 
-    // body draws the list.
+    // selected is the story whose coverage shows beside the list on iPad, or pushed over it on iPhone.
+    @State private var selected: Entry?
+    // column keeps the list in front on iPhone until a story is picked.
+    @State private var column = NavigationSplitViewColumn.sidebar
+    // visibility keeps the list beside the story on iPad, held upright too.
+    @State private var visibility = NavigationSplitViewVisibility.all
+
+    // body draws the list, with the picked story beside it on iPad.
     var body: some View {
-        NavigationStack {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             let entries = desk.saved.stories.map { desk.entry($0.headline) }
-            List(desk.news.rows(entries)) { row in
+            List(desk.news.rows(entries), selection: $selected) { row in
                 NavigationLink(value: row.entry) {
                     StoryCell(row: row)
                 }
@@ -34,9 +41,8 @@ struct SavedScreen: View {
                 }
             }
             .navigationTitle("Saved")
-            .navigationDestination(for: Entry.self) { entry in
-                StoryScreen(desk: desk, entry: entry)
-            }
+        } detail: {
+            StoryDetail(desk: desk, entry: selected)
         }
     }
 }

@@ -12,12 +12,18 @@ struct NewsScreen: View {
     @State private var shelf = Shelf.all
     // query filters the rows by title, outlet, or topic.
     @State private var query = ""
+    // selected is the story whose coverage shows beside the list on iPad, or pushed over it on iPhone.
+    @State private var selected: Entry?
+    // column keeps the list in front on iPhone until a story is picked.
+    @State private var column = NavigationSplitViewColumn.sidebar
+    // visibility keeps the list beside the story on iPad, held upright too.
+    @State private var visibility = NavigationSplitViewVisibility.all
 
-    // body draws the list under the shelf menu.
+    // body draws the list under the shelf menu, with the picked story beside it on iPad.
     var body: some View {
-        NavigationStack {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             let rows = desk.news.rows(for: shelf).filter { $0.matches(query) }
-            List {
+            List(selection: $selected) {
                 Section {
                     ForEach(rows) { row in
                         NavigationLink(value: row.entry) {
@@ -40,9 +46,6 @@ struct NewsScreen: View {
                 }
             }
             .navigationTitle(shelf.title)
-            .navigationDestination(for: Entry.self) { entry in
-                StoryScreen(desk: desk, entry: entry)
-            }
             .searchable(text: $query, prompt: "Search headlines")
             .refreshable {
                 await desk.news.refresh()
@@ -52,6 +55,8 @@ struct NewsScreen: View {
                     shelfMenu
                 }
             }
+        } detail: {
+            StoryDetail(desk: desk, entry: selected)
         }
     }
 
