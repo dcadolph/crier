@@ -99,3 +99,25 @@ struct StoryScreen: View {
         .padding(.vertical, 2)
     }
 }
+
+// StoryDetail fills the story column: the picked story's coverage, or a note to pick one when nothing is picked.
+struct StoryDetail: View {
+    // desk holds the app's state.
+    let desk: Desk
+    // entry is the picked story, or nil before one is picked.
+    let entry: Entry?
+
+    // body draws the story, or the note.
+    var body: some View {
+        if let entry {
+            StoryScreen(desk: desk, entry: entry)
+                .id(entry)
+        } else {
+            ContentUnavailableView(
+                "No Story Selected", systemImage: "newspaper",
+                description: Text("Pick a story to see every outlet's coverage.")
+            )
+            .themed(desk.settings.theme)
+        }
+    }
+}
