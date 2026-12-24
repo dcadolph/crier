@@ -10,6 +10,8 @@ public struct GrowthView: View {
 
     // height is the chart's height.
     static let height: CGFloat = 44
+    // width is the most the chart takes, so a wide window does not stretch it flat.
+    static let width: CGFloat = 520
 
     // init builds a view.
     public init(growth: Growth, accent: Color) {
@@ -30,6 +32,7 @@ public struct GrowthView: View {
                 GrowthShape(growth: growth, closed: false)
                     .stroke(accent, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
             }
+            .frame(maxWidth: Self.width)
             .frame(height: Self.height)
             Text(growth.sentence())
                 .font(.callout)

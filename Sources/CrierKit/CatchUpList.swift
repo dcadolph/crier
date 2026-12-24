@@ -118,19 +118,23 @@
             .padding(.vertical, 7)
         }
 
-        // row draws one story: why it is listed and its topic, its title, and its byline.
+        // row draws one story: why it is listed, or that it is major on a first visit, its topic, its title, and its
+        // byline. A seen row dims, except the chosen one, which would be hard to read on the selection's color.
         private func row(_ find: Find) -> some View {
             let entry = find.row.entry
             let seen = catchUp.opened.contains(find.id)
-            let major = find.change == .major && !seen
+            let first = catchUp.finished == nil
+            let mark = first ? (entry.major ? "Major" : nil) : find.change.label
+            let loud = !seen && (first || find.change == .major)
+            let dim = seen && find.id != selection
             return HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        if catchUp.finished != nil {
-                            Text(find.change.label.uppercased())
+                        if let mark {
+                            Text(mark.uppercased())
                                 .fontWeight(.bold)
                                 .foregroundStyle(
-                                    major ? AnyShapeStyle(theme?.accent ?? .red) : AnyShapeStyle(.secondary))
+                                    loud ? AnyShapeStyle(theme?.accent ?? .red) : AnyShapeStyle(.secondary))
                         }
                         Text(find.row.label.uppercased())
                             .foregroundStyle(.secondary)
@@ -144,12 +148,12 @@
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(seen ? (contrast == .increased ? 0.7 : 0.45) : 1)
+                .opacity(dim ? (contrast == .increased ? 0.7 : 0.45) : 1)
                 SaveStar(saved: saved(entry)) { onSave(entry) }
             }
             .padding(.vertical, 5)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(CatchUpWords.spoken(find, seen: seen, first: catchUp.finished == nil))
+            .accessibilityLabel(CatchUpWords.spoken(find, seen: seen, first: first))
             .accessibilityAction(named: SaveStar.action(saved: saved(entry))) { onSave(entry) }
         }
 
