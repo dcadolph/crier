@@ -29,3 +29,15 @@ jobs:
 
       - name: Build CrierKit for iOS
         run: make kit-ios
+
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install --quiet xcodegen
+
+      - name: Build and test the iPhone app
+        run: make iphone-test

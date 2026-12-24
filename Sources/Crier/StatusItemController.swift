@@ -2,8 +2,8 @@ import AppKit
 
 import CrierKit
 
-// StatusItemController owns the menu bar bell and its menu: the emergency line while emergency mode is on, the top
-// headlines, Crier's window, the ticker switch, a refresh, when the news was last read, settings, and quit.
+// StatusItemController owns the menu bar bell and its menu: the emergency line while emergency mode is on, what is
+// waiting in Catch Up, the top headlines, Crier's window, the ticker switch, a refresh, when the news was last read, settings, and quit.
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
     // item is the menu bar icon.
@@ -14,6 +14,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let news: News
     // openNews opens Crier's window.
     private let openNews: () -> Void
+    // openCatchUp opens Crier's window on Catch Up.
+    private let openCatchUp: () -> Void
+    // catchUp holds what is waiting there.
+    private let catchUp: CatchUp?
     // openSettings opens the settings window.
     private let openSettings: () -> Void
     // appearanceWatch follows the menu bar's appearance through the bell's button.
@@ -35,10 +39,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     static let titleLimit = 80
 
     // init adds the icon and its menu.
-    init(store: SettingsStore, news: News, openNews: @escaping () -> Void, openSettings: @escaping () -> Void) {
+    init(
+        store: SettingsStore, news: News, catchUp: CatchUp?, openNews: @escaping () -> Void,
+        openCatchUp: @escaping () -> Void, openSettings: @escaping () -> Void
+    ) {
         self.store = store
         self.news = news
+        self.catchUp = catchUp
         self.openNews = openNews
+        self.openCatchUp = openCatchUp
         self.openSettings = openSettings
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -101,6 +110,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(item)
             menu.addItem(.separator())
         }
+        if let catchUp, catchUp.count > 0 {
+            let header = CatchUpWords.header(count: catchUp.count, finished: catchUp.finished)
+            let item = NSMenuItem(title: "Catch Up: \(header)", action: #selector(catchUpChosen), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         let entries = news.entries.prefix(Self.menuHeadlines)
         if entries.isEmpty {
             menu.addItem(disabled("No headlines yet"))
@@ -109,7 +125,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             let headline = NSMenuItem(title: "", action: #selector(openHeadline), keyEquivalent: "")
             headline.attributedTitle = title(entry)
             headline.target = self
-            headline.representedObject = entry.headline.lead.link
+            headline.representedObject = entry
             headline.toolTip = "\(entry.headline.lead.outlet), \(entry.headline.outlets.count) outlets"
             menu.addItem(headline)
         }
@@ -181,11 +197,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return item
     }
 
-    // openHeadline opens the chosen headline's link.
+    // openHeadline opens the chosen headline's link, which counts as seen in Catch Up.
     @objc private func openHeadline(_ sender: NSMenuItem) {
-        if let url = sender.representedObject as? URL {
-            NSWorkspace.shared.open(url)
+        if let entry = sender.representedObject as? Entry {
+            catchUp?.see(entry.headline)
+            NSWorkspace.shared.open(entry.headline.lead.link)
         }
+    }
+
+    // catchUpChosen opens Crier's window on Catch Up.
+    @objc private func catchUpChosen() {
+        openCatchUp()
     }
 
     // toggleTicker shows or hides the ticker.

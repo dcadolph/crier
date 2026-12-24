@@ -128,3 +128,119 @@ struct CoverageTests {
         #expect(headlines[0].outlets.count == 2)
     }
 }
+
+// ReportsTests covers telling one story reprinted from separate reports.
+struct ReportsTests {
+    // wire is a title long enough to be the same story wherever it runs.
+    private let wire = "Ferry operators agree to end nine day strike in northern harbor"
+
+    // report builds a story with a summary.
+    private func report(_ title: String, _ outlet: String, summary: String? = nil, hoursAgo: Double = 1) -> Story {
+        Story(
+            title: title, link: URL(string: "https://example.com/\(UUID().uuidString)")!, outlet: outlet,
+            published: noon.addingTimeInterval(-hoursAgo * 3600), sourceID: "feed", summary: summary)
+    }
+
+    // tenReprints counts ten outlets running one story as one report, so it is not major, and still ranks it above a
+    // story with two reports.
+    @Test func tenReprints() {
+        let stories = (0..<10).map { report(wire, "Paper \($0)") }
+        #expect(Coverage.reports(stories) == 1)
+        let event = Coverage.group(stories)
+        #expect(event.count == 1)
+        #expect(event[0].outlets.count == 10)
+        #expect(event[0].reports == 1)
+        #expect(event[0].reach == 3)
+        #expect(!Alerts.major(event[0], rules: AlertRules()))
+        let small = [
+            report("Council backs harbor bridge plan", "A"), report("Harbor bridge plan wins council vote", "B"),
+        ]
+        #expect(Coverage.group(small + stories).map(\.outlets.count) == [10, 2])
+    }
+
+    // ownReporting counts six outlets with six wordings as six, even beside reprints.
+    @Test func ownReporting() {
+        let own = [
+            "Ferry strike ends as operators agree to deal", "Nine day ferry strike is over",
+            "Operators end ferry strike in northern harbor", "Ferry strike ends after nine days",
+            "Harbor ferry strike over, operators say", "Deal ends nine day ferry strike",
+        ].enumerated().map { report($1, "Own \($0)") }
+        #expect(Coverage.reports(own) == 6)
+        let mixed = own + (0..<10).map { report(wire, "Paper \($0)") }
+        #expect(Coverage.reports(mixed) == 7)
+        #expect(Alerts.major(headline(mixed), rules: AlertRules()))
+    }
+
+    // reprintAndOwn counts an outlet once when it runs the wire story and files its own.
+    @Test func reprintAndOwn() {
+        var stories = (0..<10).map { report(wire, "Paper \($0)") }
+        stories += (0..<4).map { report("Paper \($0) reporters on what the strike cost", "Paper \($0)") }
+        #expect(Coverage.reports(stories) == 4)
+    }
+
+    // shortTitles keeps short titles apart, since newsrooms often write the same few words on their own.
+    @Test func shortTitles() {
+        let stories = (0..<6).map { report("Former president dies at 100", "Paper \($0)") }
+        #expect(Coverage.reports(stories) == 6)
+    }
+
+    // trailingCredit matches a title to the same one with an outlet's name after it, and ignores case and marks.
+    @Test func trailingCredit() {
+        let stories = [report(wire, "A"), report(wire.uppercased() + " | Paper B", "Paper B")]
+        #expect(Coverage.reports(stories) == 1)
+        let other = report("Ferry operators agree to end nine day strike in southern harbor", "C")
+        #expect(Coverage.reports(stories + [other]) == 2)
+    }
+
+    // agencyCredit joins stories an agency wrote under different titles, and keeps two agencies apart.
+    @Test func agencyCredit() {
+        let stories = [
+            report("Strike ends", "AP News"),
+            report("Ferries sail again", "Post", summary: "OSLO (AP) — Ferries sailed again on Monday."),
+            report("Harbor reopens", "Times", summary: "OSLO (Reuters) - The harbor reopened."),
+            report("Boats are back", "The Associated Press"),
+        ]
+        #expect(Coverage.reports(stories) == 2)
+        let credits = Coverage.credits(stories)
+        #expect(credits[stories[0].id] == nil)
+        #expect(credits[stories[1].id] == "Associated Press story")
+        #expect(credits[stories[2].id] == "Reuters story")
+        #expect(credits[stories[3].id] == nil)
+    }
+
+    // sameSummary joins stories whose summaries open alike under different titles.
+    @Test func sameSummary() {
+        let text = "Ferry operators in the northern harbor agreed on Monday to end a nine day strike"
+        let stories = [
+            report("Strike ends", "A", summary: text + "."),
+            report("Ferries sail", "B", summary: text + ", they said."),
+            report("Harbor reopens", "C", summary: "Short."), report("Boats return", "D", summary: "Short."),
+        ]
+        #expect(Coverage.reports(stories) == 3)
+    }
+
+    // credits names the outlet that ran a reprinted story first.
+    @Test func credits() {
+        let stories = [
+            report(wire, "Late", hoursAgo: 1), report(wire, "First", hoursAgo: 3),
+            report("Ferry strike ends", "Own", hoursAgo: 2),
+        ]
+        let credits = Coverage.credits(stories)
+        #expect(credits == [stories[0].id: "Same story as First"])
+    }
+
+    // carried shows the reports only when some outlets reprint.
+    @Test func carried() {
+        #expect(Coverage.carried(outlets: 1, reports: 1) == "1 outlet")
+        #expect(Coverage.carried(outlets: 6, reports: 6) == "6 outlets")
+        #expect(Coverage.carried(outlets: 10, reports: 3) == "10 outlets, 3 reports")
+        #expect(Coverage.carried(outlets: 10, reports: 1) == "10 outlets, 1 report")
+    }
+
+    // headline gathers stories into one event.
+    private func headline(_ stories: [Story]) -> Headline {
+        Headline(
+            lead: stories[0], stories: stories, outlets: Coverage.outlets(stories),
+            keywords: Coverage.keywords(stories[0].title))
+    }
+}

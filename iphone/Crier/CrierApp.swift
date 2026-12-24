@@ -24,6 +24,7 @@ struct CrierApp: App {
             }
             .tint(desk.settings.theme?.accent ?? .red)
             .onOpenURL { url in
+                desk.see(link: url)
                 UIApplication.shared.open(url)
             }
         }

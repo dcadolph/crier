@@ -2,16 +2,34 @@ import Observation
 import SwiftUI
 
 // NewsDesk holds what a news window shows: the shelf chosen in the sidebar, the search, the chosen story, the saved
-// stories, and how the story table is sorted and laid out.
+// stories, the reader's place in Catch Up, the past week, and how the story table is sorted and laid out.
 @MainActor
 @Observable
 public final class NewsDesk {
-    // shelf is the sidebar's choice.
-    public var shelf = Shelf.all
+    // shelf is the sidebar's choice. Catch Up makes its list when it comes on screen.
+    public var shelf = Shelf.all {
+        didSet {
+            guard shelf != oldValue else {
+                return
+            }
+            if oldValue == .catchUp {
+                catchUp?.hide()
+            }
+            if shelf == .catchUp {
+                catchUp?.show(news)
+            }
+        }
+    }
     // query filters the story table by title and outlet.
     public var query = ""
-    // selection is the chosen story's id.
-    public var selection: String?
+    // selection is the chosen story's id. Choosing a story shows its coverage, so Catch Up counts it as seen.
+    public var selection: String? {
+        didSet {
+            if selection != oldValue, let catchUp, let chosen {
+                catchUp.see(chosen.headline)
+            }
+        }
+    }
     // order sorts the story table. It starts in the news's own order.
     public var order = [KeyPathComparator(\StoryRow.rank)]
     // columns holds the story table's column widths, order, and hidden columns.
@@ -25,28 +43,65 @@ public final class NewsDesk {
     public let news: News
     // saved holds the stories the reader saved.
     public let saved: SavedStories
+    // catchUp holds the reader's place in Catch Up, or nil for a window without that shelf.
+    public let catchUp: CatchUp?
+    // history holds the past week's stories, or nil for a window without that shelf.
+    public let history: History?
 
-    // init builds a desk over the news and the saved stories.
-    public init(news: News, saved: SavedStories) {
+    // init builds a desk over the news, the saved stories, and the records the host keeps.
+    public init(news: News, saved: SavedStories, catchUp: CatchUp? = nil, history: History? = nil) {
         self.news = news
         self.saved = saved
+        self.catchUp = catchUp
+        self.history = history
     }
 
     // rows are the chosen shelf's headlines that match the search, in the shelf's own order.
     public var rows: [StoryRow] {
-        rows(for: shelf).filter { $0.matches(query) }
+        shelf.searchable ? rows(for: shelf).filter { $0.matches(query) } : rows(for: shelf)
     }
 
-    // rows returns a shelf's headlines as story table rows: the saved stories newest saved first, or the news's
-    // own rows for any other shelf.
+    // rows returns a shelf's headlines as story table rows: the Catch Up list, the saved stories newest saved first, the
+    // past week newest first, or the news's own rows for any other shelf.
     public func rows(for shelf: Shelf) -> [StoryRow] {
-        guard shelf == .saved else {
+        switch shelf {
+        case .catchUp:
+            return catchUp?.list.map(\.row) ?? []
+        case .saved:
+            let rules = news.settings.alerts
+            return news.rows(
+                saved.stories.map {
+                    Entry(headline: $0.headline, tag: nil, major: Alerts.major($0.headline, rules: rules))
+                })
+        case .history:
+            return news.rows(
+                (history?.past ?? []).map { Entry(headline: $0.headline, tag: nil, major: $0.major) })
+        default:
             return news.rows(for: shelf)
         }
-        let rules = news.settings.alerts
-        return news.rows(
-            saved.stories.map { Entry(headline: $0.headline, tag: nil, major: Alerts.major($0.headline, rules: rules)) }
-        )
+    }
+
+    // past returns the week's record of a headline, for its growth and the reports that have left the feeds.
+    public func past(_ entry: Entry) -> Past? {
+        history?.find(entry.headline)
+    }
+
+    // count is a shelf's badge: the stories left in Catch Up, none for the past week, which is not something to get
+    // through, and every story on any other shelf.
+    public func count(for shelf: Shelf) -> Int? {
+        switch shelf {
+        case .catchUp: catchUp?.count
+        case .history: nil
+        default: rows(for: shelf).count
+        }
+    }
+
+    // refreshed files a read of the feeds in the past week and looks for what is new since the reader caught up.
+    public func refreshed(now: Date = Date()) {
+        if !news.headlines.isEmpty {
+            history?.record(news.headlines, rules: news.settings.alerts, now: now)
+        }
+        catchUp?.refresh(news, now: now)
     }
 
     // chosen is the chosen story while it is still on the shelf, whether or not the search shows it.

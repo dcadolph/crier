@@ -61,14 +61,14 @@ struct PageCacheTests {
         }
         let half = await read(urls.count / 2)
         #expect(half.failures.count * 2 <= urls.count)
-        #expect(PageCache.sound(half))
+        #expect(half.sound)
         let over = await read(urls.count / 2 + 1)
         #expect(over.failures.count * 2 > urls.count)
-        #expect(!PageCache.sound(over))
+        #expect(!over.sound)
         let empty = News(settings: settings, fetch: { _ in Data("<rss><channel></channel></rss>".utf8) })
         await empty.refresh()
         #expect(empty.failures.isEmpty)
-        #expect(!PageCache.sound(empty))
+        #expect(!empty.sound)
     }
 
     // The widget shows a cache younger than refreshGap, even with memory tight.

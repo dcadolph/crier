@@ -290,6 +290,8 @@ public struct Settings: Codable, Sendable, Equatable {
     // keepInDock keeps Crier in the Dock and the app switcher with no window open. Off, Crier shows there only while
     // one of its windows is open.
     public var keepInDock = false
+    // openOnCatchUp shows Catch Up when the reader comes back after two hours or more and something is waiting.
+    public var openOnCatchUp = true
 
     // init builds the default settings.
     public init() {}
@@ -330,7 +332,7 @@ extension Settings {
         case tickerOn, place, width, offset, speed, allDisplays, interest, follows, feeds, refreshMinutes, alerts
         case disabledSources, tickerColor, look, customLook, rotationSeconds, position, fill, menuRoom
         case itemsRoom
-        case emergency, keepInDock
+        case emergency, keepInDock, openOnCatchUp
     }
 
     // init decodes the stored fields and defaults the missing ones.
@@ -365,6 +367,7 @@ extension Settings {
         itemsRoom = try c.decodeIfPresent(Double.self, forKey: .itemsRoom) ?? itemsRoom
         emergency = (try? c.decodeIfPresent(EmergencyRules.self, forKey: .emergency)) ?? emergency
         keepInDock = try c.decodeIfPresent(Bool.self, forKey: .keepInDock) ?? keepInDock
+        openOnCatchUp = try c.decodeIfPresent(Bool.self, forKey: .openOnCatchUp) ?? openOnCatchUp
     }
 
     // encode stores every field, with interest keyed by topic name.
@@ -393,5 +396,6 @@ extension Settings {
         try c.encode(itemsRoom, forKey: .itemsRoom)
         try c.encode(emergency, forKey: .emergency)
         try c.encode(keepInDock, forKey: .keepInDock)
+        try c.encode(openOnCatchUp, forKey: .openOnCatchUp)
     }
 }

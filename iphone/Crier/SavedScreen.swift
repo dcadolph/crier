@@ -41,6 +41,11 @@ struct SavedScreen: View {
                 }
             }
             .navigationTitle("Saved")
+            .onChange(of: selected) {
+                if let selected {
+                    desk.catchUp.see(selected.headline)
+                }
+            }
         } detail: {
             StoryDetail(desk: desk, entry: selected)
         }
