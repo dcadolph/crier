@@ -140,17 +140,21 @@ struct SettingsScreen: View {
         }
     }
 
-    // major sets how many outlets make a story major, which marks it in red and puts it on the Major shelf.
+    // major sets how many outlets make a story major, which marks it in red and puts it on the Major shelf, and whether
+    // the app opens on Catch Up.
     private var major: some View {
         Section {
             Stepper(value: $desk.settings.alerts.minOutlets, in: 2...20) {
                 LabeledContent("Major at", value: "\(desk.settings.alerts.minOutlets) outlets")
             }
+            Toggle("Open on Catch Up", isOn: $desk.settings.openOnCatchUp)
         } header: {
             Text("Major Stories")
         } footer: {
             Text(
-                "Crier on iPhone sends no alerts, since iOS does not let it check the news often enough to alert on "
+                "A story is major when that many outlets report it themselves. Reprints of the same story count once. "
+                    + "After two hours away, Crier opens on what is new or bigger since you last caught up.\n\n"
+                    + "Crier on iPhone sends no alerts, since iOS does not let it check the news often enough to alert on "
                     + "time. Crier on the Mac alerts on major stories.")
         }
     }

@@ -12,6 +12,8 @@ import CrierKit
     func copyLink(_ sender: Any?)
     // saveStory saves the chosen story, or removes it from the saved stories when it is saved.
     func saveStory(_ sender: Any?)
+    // finishCatchUp marks everything in Catch Up as seen.
+    func finishCatchUp(_ sender: Any?)
     // findStory puts the cursor in the search field.
     func findStory(_ sender: Any?)
     // chooseShelf shows the shelf whose id the menu item carries.
@@ -87,7 +89,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         return menu
     }
 
-    // fileMenu holds Refresh, the chosen story's actions, and Close. The window names Save Story for what it will
+    // fileMenu holds Refresh, the chosen story's actions, Caught Up, and Close. The window names Save Story for what it will
     // do.
     private func fileMenu() -> NSMenu {
         let menu = NSMenu(title: "File")
@@ -99,6 +101,10 @@ final class MainMenu: NSObject, NSMenuItemValidation {
                 "Copy Link", #selector(WindowActions.copyLink(_:)), key: "c", modifiers: [.command, .shift],
                 target: nil))
         menu.addItem(item("Save Story", #selector(WindowActions.saveStory(_:)), key: "d", target: nil))
+        menu.addItem(
+            item(
+                "Caught Up", #selector(WindowActions.finishCatchUp(_:)), key: "k", modifiers: [.command, .shift],
+                target: nil))
         menu.addItem(.separator())
         menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), key: "w", target: nil))
         return menu
@@ -131,7 +137,8 @@ final class MainMenu: NSObject, NSMenuItemValidation {
                 "Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), key: "s",
                 modifiers: [.command, .control], target: nil))
         menu.addItem(.separator())
-        let shelves = Shelf.groups(settings: store.settings, warnings: false).flatMap(\.shelves).filter(\.stories)
+        let shelves = Shelf.groups(settings: store.settings, warnings: false, catchUp: true, history: true)
+            .flatMap(\.shelves).filter(\.stories)
         for (index, shelf) in shelves.enumerated() {
             let key = index < 9 ? "\(index + 1)" : ""
             let shortcut = item(shelf.title, #selector(WindowActions.chooseShelf(_:)), key: key, target: nil)

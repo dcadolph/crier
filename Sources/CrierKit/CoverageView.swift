@@ -1,8 +1,8 @@
 import SwiftUI
 
 // CoverageView shows one event's coverage: the lead title, its summary, when it broke and last moved, how many
-// outlets carry it, and every outlet's story with its own headline and time, earliest first. A click on a story
-// opens it, and a star beside the title saves the event when the host passes onSave.
+// outlets carry it, how it grew, and every outlet's story with its own headline and time, earliest first. A click on a
+// story opens it, and a star beside the title saves the event when the host passes onSave.
 public struct CoverageView: View {
     // entry is the event shown.
     let entry: Entry
@@ -14,6 +14,10 @@ public struct CoverageView: View {
     let saved: Bool
     // onSave saves the event or removes it. When nil, there is no star.
     let onSave: (() -> Void)?
+    // past is the event's record, which draws its growth and adds the reports that have left the feeds, or nil for none.
+    let past: Past?
+    // rules say how many outlets make an event major, for the growth.
+    let rules: AlertRules
 
     // scheme picks the default theme.
     @Environment(\.colorScheme) private var scheme
@@ -26,13 +30,21 @@ public struct CoverageView: View {
     // init builds a coverage pane.
     public init(
         entry: Entry, theme: BandTheme? = nil, onOpen: ((Story) -> Void)? = nil, saved: Bool = false,
-        onSave: (() -> Void)? = nil
+        onSave: (() -> Void)? = nil, past: Past? = nil, rules: AlertRules = AlertRules()
     ) {
         self.entry = entry
         self.theme = theme
         self.onOpen = onOpen
         self.saved = saved
         self.onSave = onSave
+        self.past = past
+        self.rules = rules
+    }
+
+    // stories returns every report known on an event: the ones in the news, then the ones only its record still holds.
+    public nonisolated static func stories(_ headline: Headline, past: Past?) -> [Story] {
+        let current = Set(headline.stories.map(\.id))
+        return headline.stories + (past?.headline.stories ?? []).filter { !current.contains($0.id) }
     }
 
     // ordered returns the stories earliest first, with undated stories after the dated ones in feed order.
@@ -57,21 +69,22 @@ public struct CoverageView: View {
         if let latest = headline.latest, latest != headline.first {
             parts.append("last moved \(Stamp.clock(latest, now: now))")
         }
-        let count = headline.outlets.count
-        parts.append(count == 1 ? "1 outlet" : "\(count) outlets")
+        parts.append(Coverage.carried(outlets: headline.outlets.count, reports: headline.reports))
         return parts.joined(separator: ", ")
     }
 
     // body draws the header over the stories.
     public var body: some View {
         let theme = theme ?? (scheme == .dark ? .dark : .light)
+        let stories = Self.stories(entry.headline, past: past)
+        let credits = Coverage.credits(stories)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(theme)
                     .padding(.bottom, 12)
-                ForEach(Self.ordered(entry.headline.stories)) { story in
+                ForEach(Self.ordered(stories)) { story in
                     Divider().overlay(theme.foreground.opacity(0.08))
-                    row(story, theme: theme)
+                    row(story, credit: credits[story.id], theme: theme)
                 }
             }
             .padding(16)
@@ -118,11 +131,15 @@ public struct CoverageView: View {
             Text(Self.summary(entry.headline))
                 .font(.callout)
                 .foregroundStyle(theme.foreground.opacity(0.6))
+            if let growth = past.flatMap({ Growth($0, rules: rules, interest: entry.headline.interest) }) {
+                GrowthView(growth: growth, accent: theme.accent)
+                    .padding(.top, 6)
+            }
         }
     }
 
-    // row draws one story: its outlet, its own headline, and its time.
-    private func row(_ story: Story, theme: BandTheme) -> some View {
+    // row draws one story: its outlet, its own headline over whose story it is when it is a reprint, and its time.
+    private func row(_ story: Story, credit: String?, theme: BandTheme) -> some View {
         Button {
             if let onOpen {
                 onOpen(story)
@@ -135,9 +152,16 @@ public struct CoverageView: View {
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
                     .frame(width: Self.outletWidth, alignment: .leading)
-                Text(story.title)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(story.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let credit {
+                        Text(credit)
+                            .font(.caption)
+                            .foregroundStyle(theme.foreground.opacity(0.6))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(Stamp.clock(story.published ?? .distantPast))
                     .font(.callout)
                     .monospacedDigit()

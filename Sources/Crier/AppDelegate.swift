@@ -60,8 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifier = Notifier(store: store)
         let siren = Siren(store: store, notifier: notifier)
         self.siren = siren
-        news.onRefresh = { [weak notifier] headlines, first in
+        news.onRefresh = { [weak notifier, weak self] headlines, first in
             notifier?.handle(headlines, first: first)
+            self?.newsWindow?.refreshed()
         }
         store.onChange { [weak self] old in
             self?.settingsChanged(from: old)
@@ -78,12 +79,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.install()
         self.mainMenu = mainMenu
         let statusItem = StatusItemController(
-            store: store, news: news, openNews: { [weak newsWindow] in newsWindow?.show() },
+            store: store, news: news, catchUp: newsWindow.desk.catchUp,
+            openNews: { [weak newsWindow] in newsWindow?.show() },
+            openCatchUp: { [weak newsWindow] in newsWindow?.showCatchUp() },
             openSettings: { [weak self] in self?.showSettings() })
         self.statusItem = statusItem
         let room = BarRoom(store: store) { [weak statusItem] in statusItem?.bellFrame }
         self.room = room
-        ticker = TickerPanels(store: store, news: news, siren: siren, room: room)
+        ticker = TickerPanels(store: store, news: news, siren: siren, room: room) { [weak newsWindow] entry in
+            newsWindow?.desk.catchUp?.see(entry.headline)
+            NSWorkspace.shared.open(entry.headline.lead.link)
+        }
         startEmergencies(siren: siren, statusItem: statusItem)
         statusItem.watchBarAppearance { [weak self] appearance in
             self?.ticker?.barAppearance = appearance
@@ -97,6 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             newsWindow.show()
         }
         dock.update()
+    }
+
+    // applicationWillTerminate remembers when the reader was last here.
+    func applicationWillTerminate(_ notification: Notification) {
+        newsWindow?.quitting()
     }
 
     // themeLookChanged takes a theme look from a Mac-wide theme switch, or clears it on an empty message. Delivery

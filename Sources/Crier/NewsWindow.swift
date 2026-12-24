@@ -21,13 +21,20 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
     // desk holds the window's shelf, search, chosen story, and table layout.
     let desk: NewsDesk
 
+    // returning is the shelf the reader came back to after a long time away, while Crier waits for a current read to decide
+    // whether to open on Catch Up, or nil when there is nothing to decide.
+    private var returning: Shelf?
+
+    // frontKey is the user defaults key holding when the window was last in front.
+    private static let frontKey = "lastFront"
     // columnsKey is the user defaults key holding the story table's column layout.
     private static let columnsKey = "storyColumns"
 
-    // savedFile is Application Support/Crier/saved.json in the reader's Library, which holds the saved stories.
-    static var savedFile: URL {
+    // file is a file in Application Support/Crier in the reader's Library: saved.json holds the saved stories,
+    // catchup.json what Catch Up has shown, and history.json the past week.
+    static func file(_ name: String) -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appending(path: "Crier/saved.json")
+        return support.appending(path: "Crier/\(name)")
     }
 
     // init remembers what the window shows and puts back the table's column layout.
@@ -36,7 +43,9 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
         self.news = news
         self.siren = siren
         self.dock = dock
-        desk = NewsDesk(news: news, saved: SavedStories(file: Self.savedFile))
+        desk = NewsDesk(
+            news: news, saved: SavedStories(file: Self.file("saved.json")),
+            catchUp: CatchUp(file: Self.file("catchup.json")), history: History(file: Self.file("history.json")))
         if let data = UserDefaults.standard.data(forKey: Self.columnsKey),
             let columns = try? JSONDecoder().decode(TableColumnCustomization<StoryRow>.self, from: data)
         {
@@ -64,7 +73,75 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
             self.window = window
         }
         dock.opening()
+        if window?.isVisible == false {
+            // A story left open in a window closed hours ago does not hold its place.
+            if CatchUp.returning(last: UserDefaults.standard.object(forKey: Self.frontKey) as? Date) {
+                desk.selection = nil
+            }
+            if desk.shelf == .catchUp {
+                desk.catchUp?.show(news)
+            }
+        }
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    // showCatchUp opens the window on Catch Up.
+    func showCatchUp() {
+        show()
+        returning = nil
+        desk.choose(.catchUp)
+    }
+
+    // refreshed files a read of the feeds and opens on Catch Up when the reader has just come back.
+    func refreshed() {
+        desk.refreshed()
+        settle()
+    }
+
+    // windowDidBecomeKey notes a reader who comes back after a long time away.
+    func windowDidBecomeKey(_ notification: Notification) {
+        let last = UserDefaults.standard.object(forKey: Self.frontKey) as? Date
+        guard store.settings.openOnCatchUp, CatchUp.returning(last: last) else {
+            return
+        }
+        returning = desk.shelf
+        settle()
+    }
+
+    // windowDidResignKey remembers when the reader was last here.
+    func windowDidResignKey(_ notification: Notification) {
+        UserDefaults.standard.set(Date(), forKey: Self.frontKey)
+    }
+
+    // windowWillClose takes Catch Up off screen.
+    func windowWillClose(_ notification: Notification) {
+        UserDefaults.standard.set(Date(), forKey: Self.frontKey)
+        returning = nil
+        desk.catchUp?.hide()
+    }
+
+    // quitting remembers when the reader was last here when Crier quits with its window in front.
+    func quitting() {
+        if window?.isKeyWindow == true {
+            UserDefaults.standard.set(Date(), forKey: Self.frontKey)
+        }
+    }
+
+    // settle opens on Catch Up once the news is current, when something is waiting and the reader has not started on
+    // anything else.
+    private func settle() {
+        guard let shelf = returning, news.current(), let catchUp = desk.catchUp else {
+            return
+        }
+        returning = nil
+        guard news.sound, catchUp.count > 0, desk.shelf == shelf, desk.selection == nil, desk.query.isEmpty else {
+            return
+        }
+        if shelf == .catchUp {
+            catchUp.begin(news)
+        } else {
+            desk.choose(.catchUp)
+        }
     }
 
     // saveColumns remembers the story table's column layout.
@@ -76,8 +153,10 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
 
     // shelves are every shelf the sidebar shows now.
     private var shelves: [Shelf] {
-        Shelf.groups(settings: store.settings, warnings: !(siren.warnings + siren.notices).isEmpty)
-            .flatMap(\.shelves)
+        Shelf.groups(
+            settings: store.settings, warnings: !(siren.warnings + siren.notices).isEmpty, catchUp: true, history: true
+        )
+        .flatMap(\.shelves)
     }
 
     // openInBrowser opens the chosen story in the browser.
@@ -101,9 +180,15 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
         }
     }
 
-    // findStory shows a news shelf when a warning or feed shelf is up, then puts the cursor in the search field.
+    // finishCatchUp marks everything in Catch Up as seen.
+    @objc func finishCatchUp(_ sender: Any?) {
+        desk.selection = nil
+        desk.catchUp?.finish(news)
+    }
+
+    // findStory shows all the news when the shelf on show has no search, then puts the cursor in the search field.
     @objc func findStory(_ sender: Any?) {
-        if !desk.shelf.stories {
+        if !desk.shelf.searchable {
             desk.choose(.all)
         }
         desk.search()
@@ -131,6 +216,8 @@ final class NewsWindow: NSObject, NSWindowDelegate, NSMenuItemValidation, Window
         case #selector(saveStory(_:)):
             menuItem.title = SaveStar.action(saved: desk.chosen.map(desk.isSaved) ?? false)
             return desk.chosen != nil
+        case #selector(finishCatchUp(_:)):
+            return desk.shelf == .catchUp && desk.catchUp?.stage(news) == .list
         case #selector(chooseShelf(_:)):
             menuItem.state = menuItem.representedObject as? String == desk.shelf.id ? .on : .off
             return true
@@ -167,13 +254,18 @@ struct NewsWindowView: View {
         VStack(spacing: 0) {
             NewsBand(
                 entries: news.entries, theme: store.drawn.theme, mark: Self.bell,
-                rotation: .seconds(store.settings.rotationSeconds), speed: store.settings.speed
+                rotation: .seconds(store.settings.rotationSeconds), speed: store.settings.speed,
+                onOpen: { entry in
+                    desk.catchUp?.see(entry.headline)
+                    NSWorkspace.shared.open(entry.headline.lead.link)
+                }
             )
             .padding(12)
             Divider()
             NavigationSplitView(columnVisibility: $desk.sidebar) {
                 ShelfSidebar(
-                    groups: Shelf.groups(settings: store.settings, warnings: !warnings.isEmpty),
+                    groups: Shelf.groups(
+                        settings: store.settings, warnings: !warnings.isEmpty, catchUp: true, history: true),
                     selection: Binding(get: { desk.shelf }, set: { desk.choose($0) }), counts: count
                 )
                 .navigationSplitViewColumnWidth(min: 170, ideal: 210, max: 300)
@@ -196,7 +288,7 @@ struct NewsWindowView: View {
         siren.warnings + siren.notices
     }
 
-    // shelf draws the chosen shelf: warnings, feed health, or the story table over the coverage pane.
+    // shelf draws the chosen shelf: warnings, feed health, or Catch Up or the story table over the coverage pane.
     @ViewBuilder
     private var shelf: some View {
         let theme = store.drawn.theme
@@ -207,6 +299,23 @@ struct NewsWindowView: View {
             FeedHealthList(
                 feeds: FeedHealth.list(store.settings.sources, failures: news.failures), updated: news.updated,
                 theme: theme)
+        case .catchUp:
+            if let catchUp = desk.catchUp {
+                let list = CatchUpList(
+                    news: news, catchUp: catchUp, selection: $desk.selection, theme: theme,
+                    onOpen: { NSWorkspace.shared.open($0.headline.lead.link) }, saved: desk.isSaved,
+                    onSave: desk.toggleSaved, onShelf: desk.choose)
+                if catchUp.stage(news) == .list {
+                    VSplitView {
+                        list
+                            .frame(minHeight: 200, idealHeight: 340)
+                        coverage(theme)
+                            .frame(minHeight: 160, idealHeight: 280)
+                    }
+                } else {
+                    list
+                }
+            }
         default:
             VSplitView {
                 VStack(spacing: 0) {
@@ -215,6 +324,17 @@ struct NewsWindowView: View {
                         Text(
                             "\(topic.title) is set to Major only, so these stay out of the ticker until one is major. "
                                 + "Change it in Settings under Sources."
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                    }
+                    if desk.shelf == .history, desk.history?.past.isEmpty == true {
+                        Text(
+                            "Crier keeps stories that three or more outlets carry for a week. They'll show here after "
+                                + "the next read."
                         )
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -272,7 +392,8 @@ struct NewsWindowView: View {
     private func coverage(_ theme: BandTheme?) -> some View {
         if let entry = desk.chosen {
             CoverageView(
-                entry: entry, theme: theme, saved: desk.isSaved(entry), onSave: { desk.toggleSaved(entry) })
+                entry: entry, theme: theme, saved: desk.isSaved(entry), onSave: { desk.toggleSaved(entry) },
+                past: desk.past(entry), rules: store.settings.alerts)
         } else {
             Text("Choose a story to see every outlet carrying it.")
                 .foregroundStyle(.secondary)
@@ -285,7 +406,7 @@ struct NewsWindowView: View {
         switch shelf {
         case .emergency: warnings.count
         case .sources: news.failures.count
-        default: desk.rows(for: shelf).count
+        default: desk.count(for: shelf)
         }
     }
 }

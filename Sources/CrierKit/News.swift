@@ -57,10 +57,15 @@ public final class News {
     // failures maps a feed id to why its last read failed, in plain words.
     public private(set) var failures: [String: String] = [:]
     // lastReadCount is how many feeds the last refresh tried to read.
-    @ObservationIgnored private var lastReadCount = 0
+    @ObservationIgnored public private(set) var lastReadCount = 0
     // unreachable reports whether the last refresh read every feed and every read failed, leaving nothing to show.
     public var unreachable: Bool {
         updated != nil && headlines.isEmpty && held.isEmpty && lastReadCount > 0 && failures.count == lastReadCount
+    }
+    // sound reports whether the last refresh is good enough to rely on: it found headlines and at most half the feeds
+    // failed.
+    public var sound: Bool {
+        !headlines.isEmpty && failures.count * 2 <= settings.sources.count
     }
     // refreshing reports whether a refresh is running.
     public private(set) var refreshing = false
@@ -90,7 +95,7 @@ public final class News {
     // perFollow is how many stories each follow adds to the ticker.
     public static let perFollow = 2
     // freshness is how old a story may be and stay in the ticker.
-    public static let freshness: TimeInterval = 24 * 3600
+    public nonisolated static let freshness: TimeInterval = 24 * 3600
 
     // init builds the model. fetch defaults to a plain HTTPS read, and maxReads caps the feeds read at once.
     public init(
@@ -99,6 +104,15 @@ public final class News {
         self.settings = settings
         self.fetch = fetch
         self.maxReads = max(1, maxReads)
+    }
+
+    // current reports whether the last refresh is as recent as the timer allows, with a minute to spare. After a sleep it
+    // is not, though the old headlines are still here.
+    public func current(now: Date = Date()) -> Bool {
+        guard let updated else {
+            return false
+        }
+        return now.timeIntervalSince(updated) <= (max(1, settings.refreshMinutes) + 1) * 60
     }
 
     // start refreshes now and then on the settings' interval until stop.
@@ -260,7 +274,7 @@ public final class News {
     }
 
     // rows returns a shelf's headlines as story table rows in the news's own order. Shelves that hold warnings or
-    // feeds have none, and neither does the saved shelf, whose rows come from the desk.
+    // feeds have none, and neither do Catch Up, the saved shelf, and the past week, whose rows come from the desk.
     public func rows(for shelf: Shelf) -> [StoryRow] {
         let picked: [Entry]
         switch shelf {
@@ -275,7 +289,7 @@ public final class News {
                 + waiting.map { Entry(headline: $0, tag: nil, major: false) }
         case .follow(let name):
             picked = (followed[name] ?? []).map { Entry(headline: $0, tag: name, major: false) }
-        case .saved, .emergency, .sources:
+        case .catchUp, .saved, .history, .emergency, .sources:
             picked = []
         }
         return rows(picked)
@@ -301,9 +315,9 @@ public final class News {
         return most?.key ?? settings.level(.top)
     }
 
-    // score ranks a headline: its outlet count weighed by the reader's interest in its topic.
+    // score ranks a headline: its reach weighed by the reader's interest in its topic.
     static func score(_ headline: Headline) -> Double {
-        Double(headline.outlets.count) * headline.interest.weight
+        Double(headline.reach) * headline.interest.weight
     }
 
     // reason says in plain words why a feed could not be read.

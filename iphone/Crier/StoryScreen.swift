@@ -2,8 +2,8 @@ import SwiftUI
 
 import CrierKit
 
-// StoryScreen shows one event's coverage: its marks, the lead title, the summary, when it broke and moved, and
-// every outlet's story, earliest first. A tap on a story opens it.
+// StoryScreen shows one event's coverage: its marks, the lead title, the summary, when it broke and moved, how
+// it grew, and every outlet's story, earliest first. A tap on a story opens it.
 struct StoryScreen: View {
     // desk holds the app's state.
     let desk: Desk
@@ -15,17 +15,29 @@ struct StoryScreen: View {
 
     // body draws the header over the stories.
     var body: some View {
+        let past = desk.history.find(entry.headline)
+        let stories = CoverageView.stories(entry.headline, past: past)
+        let credits = Coverage.credits(stories)
         List {
             Section {
                 header
                     .themedRow()
             }
+            if let growth = past.flatMap({
+                Growth($0, rules: desk.settings.alerts, interest: entry.headline.interest)
+            }) {
+                Section("How it grew") {
+                    GrowthView(growth: growth, accent: desk.settings.theme?.accent ?? .red)
+                        .padding(.vertical, 4)
+                        .themedRow()
+                }
+            }
             Section("Coverage") {
-                ForEach(CoverageView.ordered(entry.headline.stories)) { story in
+                ForEach(CoverageView.ordered(stories)) { story in
                     Button {
                         openURL(story.link)
                     } label: {
-                        row(story)
+                        row(story, credit: credits[story.id])
                     }
                     .tint(.primary)
                     .themedRow()
@@ -79,8 +91,9 @@ struct StoryScreen: View {
         .padding(.vertical, 4)
     }
 
-    // row draws one outlet's story: the outlet and time over its own headline.
-    private func row(_ story: Story) -> some View {
+    // row draws one outlet's story: the outlet and time over its own headline, and whose story it is when it is a
+    // reprint.
+    private func row(_ story: Story, credit: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(story.outlet)
@@ -95,6 +108,11 @@ struct StoryScreen: View {
             Text(story.title)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
+            if let credit {
+                Text(credit)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, 2)
     }

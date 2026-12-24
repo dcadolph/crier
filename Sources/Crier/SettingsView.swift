@@ -356,7 +356,9 @@ struct SettingsView: View {
             Stepper(value: $store.settings.alerts.minOutlets, in: 2...15) {
                 LabeledContent("Major at", value: "\(store.settings.alerts.minOutlets) outlets")
             }
-            .help("How many separate outlets must carry a story to count as major. Less topics need twice this.")
+            .help(
+                "How many outlets must report a story themselves to count as major. Reprints of the same story count "
+                    + "once. Less topics need twice this.")
             Stepper(value: $store.settings.alerts.dailyCap, in: 1...20) {
                 LabeledContent("At most", value: "\(store.settings.alerts.dailyCap) a day")
             }
@@ -377,7 +379,7 @@ struct SettingsView: View {
                 LabeledContent("Skip stories older than", value: "\(Int(store.settings.alerts.maxAgeHours)) h")
             }
             .help("A story that first broke longer ago than this never alerts, however big it grows.")
-            Text("A story is major when that many separate outlets carry it. Majors get a red dot in the ticker.")
+            Text("A story is major when that many outlets report it themselves. Majors get a red dot in the ticker.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -500,6 +502,10 @@ struct SettingsView: View {
                 .help(
                     "Show Crier in the Dock and the app switcher all the time. Off, it shows there only while one of "
                         + "its windows is open.")
+            Toggle("Open on Catch Up", isOn: $store.settings.openOnCatchUp)
+                .help(
+                    "When you come back to Crier after two hours or more, show what is new or bigger since you last "
+                        + "caught up. Off, Crier stays on the shelf you left.")
             Stepper(value: $store.settings.refreshMinutes, in: 1...60, step: 1) {
                 LabeledContent("Read the news every", value: "\(Int(store.settings.refreshMinutes)) min")
             }
