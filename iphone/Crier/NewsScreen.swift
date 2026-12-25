@@ -2,18 +2,12 @@ import SwiftUI
 
 import CrierKit
 
-// NewsScreen lists one shelf of the news, picked from a menu: all of it, the major stories, a topic, or a
-// follow. A pull reads the feeds again, a swipe saves a story, and a tap shows its coverage.
+// NewsScreen lists one shelf of the news, picked from a menu: Catch Up, all of it, the major stories, the past week, a
+// topic, or a follow. A pull reads the feeds again, a swipe saves a story, and a tap shows its coverage.
 struct NewsScreen: View {
     // desk holds the app's state.
-    let desk: Desk
+    @Bindable var desk: Desk
 
-    // shelf is the slice of the news shown.
-    @State private var shelf = Shelf.all
-    // query filters the rows by title, outlet, or topic.
-    @State private var query = ""
-    // selected is the story whose coverage shows beside the list on iPad, or pushed over it on iPhone.
-    @State private var selected: Entry?
     // column keeps the list in front on iPhone until a story is picked.
     @State private var column = NavigationSplitViewColumn.sidebar
     // visibility keeps the list beside the story on iPad, held upright too.
@@ -22,31 +16,14 @@ struct NewsScreen: View {
     // body draws the list under the shelf menu, with the picked story beside it on iPad.
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            let rows = desk.news.rows(for: shelf).filter { $0.matches(query) }
-            List(selection: $selected) {
-                Section {
-                    ForEach(rows) { row in
-                        NavigationLink(value: row.entry) {
-                            StoryCell(row: row)
-                        }
-                        .swipeActions(edge: .leading) {
-                            SaveButton(desk: desk, headline: row.entry.headline)
-                        }
-                        .themedRow()
-                    }
-                } header: {
-                    Updated(desk: desk)
+            Group {
+                if desk.shelf == .catchUp {
+                    CatchUpScreen(desk: desk)
+                } else {
+                    stories
                 }
             }
-            .listStyle(.plain)
-            .themed(desk.settings.theme)
-            .overlay {
-                if rows.isEmpty {
-                    empty
-                }
-            }
-            .navigationTitle(shelf.title)
-            .searchable(text: $query, prompt: "Search headlines")
+            .navigationTitle(desk.shelf.title)
             .refreshable {
                 await desk.news.refresh()
             }
@@ -56,13 +33,41 @@ struct NewsScreen: View {
                 }
             }
         } detail: {
-            StoryDetail(desk: desk, entry: selected)
+            StoryDetail(desk: desk, entry: desk.selected)
         }
     }
 
-    // shelves are the shelves the menu offers: the news, the topics not turned off, and the follows.
+    // stories lists the shelf's headlines that match the search.
+    private var stories: some View {
+        let rows = desk.rows(for: desk.shelf).filter { $0.matches(desk.query) }
+        return List(selection: $desk.selected) {
+            Section {
+                ForEach(rows) { row in
+                    NavigationLink(value: row.entry) {
+                        StoryCell(row: row)
+                    }
+                    .swipeActions(edge: .leading) {
+                        SaveButton(desk: desk, headline: row.entry.headline)
+                    }
+                    .themedRow()
+                }
+            } header: {
+                Updated(desk: desk)
+            }
+        }
+        .listStyle(.plain)
+        .themed(desk.settings.theme)
+        .overlay {
+            if rows.isEmpty {
+                empty
+            }
+        }
+        .searchable(text: $desk.query, prompt: "Search headlines")
+    }
+
+    // shelves are the shelves the menu offers: Catch Up, the news, the past week, the topics not turned off, and the follows.
     private var shelves: [ShelfGroup] {
-        Shelf.groups(settings: desk.settings, warnings: false).compactMap { group in
+        Shelf.groups(settings: desk.settings, warnings: false, catchUp: true, history: true).compactMap { group in
             let kept = group.shelves.filter { ![.saved, .sources, .emergency].contains($0) }
             return kept.isEmpty ? nil : ShelfGroup(title: group.title, shelves: kept)
         }
@@ -75,7 +80,7 @@ struct NewsScreen: View {
                 Section(group.title) {
                     ForEach(group.shelves) { choice in
                         Button {
-                            shelf = choice
+                            desk.shelf = choice
                         } label: {
                             Label(choice.title, systemImage: choice.symbol)
                         }
@@ -94,14 +99,19 @@ struct NewsScreen: View {
 
     // empty says why the list has nothing in it.
     @ViewBuilder private var empty: some View {
-        if !query.isEmpty {
-            ContentUnavailableView.search(text: query)
+        if !desk.query.isEmpty {
+            ContentUnavailableView.search(text: desk.query)
         } else if desk.news.refreshing || desk.news.updated == nil {
             ProgressView("Reading the feeds")
-        } else if shelf == .major {
+        } else if desk.shelf == .major {
             ContentUnavailableView(
                 "No Major Stories", systemImage: "flame",
-                description: Text("A story is major once \(desk.settings.alerts.minOutlets) outlets carry it."))
+                description: Text(
+                    "A story is major once \(desk.settings.alerts.minOutlets) outlets report it themselves."))
+        } else if desk.shelf == .history {
+            ContentUnavailableView(
+                "Nothing Kept Yet", systemImage: "clock.arrow.circlepath",
+                description: Text("Crier keeps stories that three or more outlets carry for a week."))
         } else if desk.news.unreachable {
             ContentUnavailableView(
                 "Crier Could Not Reach the News", systemImage: "wifi.slash",
@@ -118,18 +128,29 @@ struct NewsScreen: View {
 struct StoryCell: View {
     // row is the headline shown.
     let row: StoryRow
+    // change is why Catch Up lists the story, which takes the place of the major mark, or nil elsewhere.
+    var change: Change?
+    // seen dims a story the reader has already opened in Catch Up.
+    var seen = false
 
     // theme is the reader's colors, or nil for the system's own.
     @Environment(\.crierTheme) private var theme
+    // contrast keeps seen stories readable when the reader asks for more contrast.
+    @Environment(\.colorSchemeContrast) private var contrast
+    // size puts the mark on its own line at the largest text sizes.
+    @Environment(\.dynamicTypeSize) private var size
 
     // body draws the cell.
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                if row.entry.major {
-                    Text("MAJOR")
+            let marks =
+                size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+            marks {
+                if let mark {
+                    Text(mark.uppercased())
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(theme?.accent ?? .red)
+                        .foregroundStyle(loud ? AnyShapeStyle(theme?.accent ?? .red) : AnyShapeStyle(.secondary))
                 }
                 Text(row.label.uppercased())
                     .font(.caption2.weight(.semibold))
@@ -138,20 +159,22 @@ struct StoryCell: View {
             Text(row.title)
                 .font(.system(.body, design: .serif).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(Self.byline(row))
+            Text(row.byline())
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .opacity(seen ? (contrast == .increased ? 0.7 : 0.45) : 1)
     }
 
-    // byline names the lead outlet, how many outlets carry the story, and when it last moved.
-    static func byline(_ row: StoryRow, now: Date = Date()) -> String {
-        var parts = [row.source, row.outlets == 1 ? "1 outlet" : "\(row.outlets) outlets"]
-        if row.moved != .distantPast {
-            parts.append(Stamp.clock(row.moved, now: now))
-        }
-        return parts.joined(separator: " · ")
+    // mark is the word before the topic: why Catch Up lists the story, or that it is major.
+    private var mark: String? {
+        change?.label ?? (row.entry.major ? "Major" : nil)
+    }
+
+    // loud draws the mark in the accent color, for a major story that is not yet seen.
+    private var loud: Bool {
+        !seen && (change.map { $0 == .major } ?? row.entry.major)
     }
 }
 

@@ -21,9 +21,18 @@ Crier is free. It is a work in progress. An iPhone and iPad version is in testin
   by how much of each topic you want. Each topic is set to More, Normal, Less, Major only, or Off. Out of
   the box it leans toward world affairs, politics, tech, and science, keeps movies, music, and games in
   the mix lower down, and holds pop culture and sports back until a story is major.
-- Calls a story major when six or more outlets carry it, or twelve for a topic set to Less. Major
-  stories get a red dot, and the newest ones can send a notification, with quiet hours, a daily cap,
-  and no repeats.
+- Catches you up, and then says you're done. The Catch Up shelf lists only what is new or bigger since you
+  last looked, about a dozen stories at most, and marks each one New, Now major, or how many more outlets
+  have reported it. Opening a story dims it. Press Caught Up at the end and the shelf is clear until something
+  big happens. Come back after two hours or more and Crier opens there. When too many feeds fail for it
+  to know, it says so instead of telling you that you're caught up.
+- Calls a story major when six or more outlets report it themselves, or twelve for a topic set to Less.
+  Ten outlets running the same agency story count as one report, and each reprint in a story's coverage
+  says whose story it is. Major stories get a red dot, and the newest ones can send a notification, with
+  quiet hours, a daily cap, and no repeats.
+- Shows how a story grew, from its first outlet to its latest, with a small chart in its coverage and the
+  time it turned major. The Past Week shelf keeps every story that three or more outlets carried in the
+  last seven days, long after the feeds drop them, and you can search it.
 - Keeps the teams and subjects you follow in the ticker.
 - Fills the open menu bar with the ticker by default, or sets it at a fixed width at the center, left of
   center, or right of center. It stays clear of the status icons. A filling ticker runs on both sides of
@@ -31,16 +40,17 @@ Crier is free. It is a work in progress. An iPhone and iPad version is in testin
   around them.
 - Opens a window with a news band on top: the biggest stories as cards that take turns in rotating
   columns, each naming its outlet, how many outlets carry it, and how old it is, with the ticker running
-  underneath. Below the band, a sidebar picks all the news, major stories, saved stories, a topic, a
-  follow, the warnings in force, or feed health, and a table lists the stories in sortable columns: rank,
-  headline, topic, outlet count, source, when the story broke, and when it last moved. Choosing a story
-  shows its coverage underneath: a few sentences from the feed when it gives a summary, then every outlet
-  carrying it, each with its own headline and time. Search filters by title and outlet, and Command-1
-  through Command-9 jump to the first shelves.
+  underneath. Below the band, a sidebar picks Catch Up, all the news, major stories, saved stories, the
+  past week, a topic, a follow, the warnings in force, or feed health, and a table lists the stories in
+  sortable columns: rank, headline, topic, outlet count, source, when the story broke, and when it last
+  moved. Choosing a story shows its coverage underneath: a few sentences from the feed when it gives a
+  summary, then every outlet carrying it, each with its own headline and time. Search filters by title and
+  outlet, and Command-1 through Command-9 jump to the first shelves.
 - Saves stories to read later. Click the star beside a story in the table or in its coverage, or press
   Command-D, and it stays on the Saved shelf until you remove it, long after it leaves the news. Saved
   stories are kept in a file on your Mac, `~/Library/Application Support/Crier/saved.json`, and go
-  nowhere else.
+  nowhere else. Beside it, `catchup.json` holds what Catch Up has shown you, and `history.json` the past
+  week. Each device keeps its own, so catching up on the Mac does not clear the iPhone.
 - Lives in the menu bar, and becomes a full Mac app while its window is open: a Dock icon, a place in
   the app switcher, and its own menus. Closing the window takes it back to the menu bar. Opening Crier
   from Finder, Spotlight, or the Dock opens the window, and starting at login does not. Turn on Keep
@@ -71,10 +81,11 @@ Applications. Releases are signed with a Developer ID and notarized by Apple.
 ## iPhone and iPad
 
 The iPhone and iPad app is in testing and not yet in the App Store. It runs on the same engine as the Mac
-app, with three tabs: News, Saved, and Settings. News lists every story ranked by how many outlets carry
-it. Pick All News, Major, a topic, or a follow from the menu at the top, search, pull down to read the feeds
-again, and swipe right to save a story. Tap a story to see each outlet's own headline for it. Settings holds
-your colors, how much of each topic you want, the teams and subjects you follow, alert rules, and the feeds.
+app, with three tabs: News, Saved, and Settings. News lists every story ranked by how many outlets carry it.
+Pick Catch Up, All News, Major, Past Week, a topic, or a follow from the menu at the top, search, pull down
+to read the feeds again, and swipe right to save a story. In Catch Up, swipe left to mark one seen. Tap a
+story to see how it grew and each outlet's own headline for it. Settings holds your colors, how much of each
+topic you want, the teams and subjects you follow, alert rules, and the feeds.
 
 A Headlines widget shows the top stories of any shelf on the Home Screen in three sizes, and the top story
 on the Lock Screen. It follows the app's settings: your topics, your colors, and the outlet count that makes
@@ -178,11 +189,13 @@ host app hands in its own colors, and the band takes them on.
 A step-by-step guide with a 50 second video is at
 [douglasadolph.com/crier/kit](https://douglasadolph.com/crier/kit/).
 
-The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, saved
-stories, and table layout. `SavedStories` keeps the saved stories in a JSON file the host names, or in memory
-when it names none. `ShelfSidebar`, `StoryTable`, and `CoverageView` draw the sidebar, the story table, and one
-story's coverage, and `FeedHealthList` and `WarningList` draw feed health and the warnings in force. Each takes
-the same host theme as the band.
+The window's parts are in CrierKit too. `NewsDesk` holds a window's shelf, search, chosen story, saved stories,
+and table layout. `SavedStories` keeps the saved stories in a JSON file the host names, or in memory when it
+names none. `CatchUp` and `History` do the same for the Catch Up and Past Week shelves. Both are optional: pass
+them to `NewsDesk`, call its `refreshed()` after every read, and ask `Shelf.groups` for the shelves.
+`CatchUpList` draws the first on the Mac. `ShelfSidebar`, `StoryTable`, and `CoverageView` draw the sidebar, the
+story table, and one story's coverage, and `FeedHealthList` and `WarningList` draw feed health and the warnings
+in force. Each takes the same host theme as the band.
 
 ![CrierKit's news band inside two made-up apps, a dark deploy dashboard and a light notes app, each in its own colors](docs/crierkit.png)
 

@@ -76,7 +76,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private func post(_ headline: Headline) {
         let content = UNMutableNotificationContent()
         content.title = headline.lead.title
-        content.body = "\(headline.lead.outlet) and \(headline.outlets.count - 1) more outlets are reporting this."
+        content.body = "\(headline.lead.outlet) and \(headline.reports - 1) more outlets are reporting this."
         content.sound = .default
         content.userInfo = [Self.linkKey: headline.lead.link.absoluteString]
         let request = UNNotificationRequest(identifier: headline.id, content: content, trigger: nil)

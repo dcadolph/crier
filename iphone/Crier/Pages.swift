@@ -67,13 +67,6 @@ struct PageCache: Codable {
         }
     }
 
-    // sound reports whether a read is good enough to replace the cache: it found headlines and at most half
-    // the feeds failed, so an offline read never covers good headlines with empty ones.
-    @MainActor
-    static func sound(_ news: News) -> Bool {
-        !news.headlines.isEmpty && news.failures.count * 2 <= news.settings.sources.count
-    }
-
     // plan picks what the widget does for a page: show the cache while it is younger than refreshGap, rest on
     // the cache while memory is tight or within memoryRest of a read stopped for memory, and read otherwise.
     static func plan(cache: Date?, note: WidgetRead?, tight: Bool, now: Date) -> WidgetPlan {

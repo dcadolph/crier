@@ -1,6 +1,6 @@
 # Crier Privacy Policy
 
-Effective December 7, 2026.
+Effective December 24, 2026.
 
 This policy covers Crier on Mac, iPhone, and iPad.
 
@@ -28,8 +28,15 @@ own. Nothing you do in Crier is sent to its developer.
 
 Your settings, the teams and subjects you follow, the feeds you add, and the stories you save stay on your
 device. On iPhone and iPad, the Crier widget reads the same settings and headlines from storage the app shares
-with it on that device. Crier never uploads any of it. Crier keeps no cookies and no web cache from the news feeds
-it reads.
+with it on that device. Crier never uploads any of it.
+
+To show what is new since you last looked, Crier keeps a short record of the stories it has shown you, for about
+three days. It holds each story's main words, a scrambled form of its links, how many outlets reported it, and
+when you saw it. To show how stories grow and what was in the news this past week, Crier keeps the headlines,
+links, and short summaries of stories that three or more outlets carried, for seven days. Both stay in files on
+your device.
+
+Crier keeps no cookies and no web cache from the news feeds it reads.
 
 ## Notifications
 

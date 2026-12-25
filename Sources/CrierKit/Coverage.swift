@@ -11,8 +11,19 @@ public struct Headline: Sendable, Hashable, Identifiable {
     public let outlets: [String]
     // keywords are the lead title's significant words, used to recognize the event again later.
     public let keywords: Set<String>
+    // reports is how many of the outlets did their own reporting, with every reprint of one story counted once.
+    public let reports: Int
     // interest is how much the reader wants the event's topic. News sets it from the feeds that carry the event.
     public internal(set) var interest = Interest.normal
+
+    // init builds an event and counts how many outlets did their own reporting.
+    init(lead: Story, stories: [Story], outlets: [String], keywords: Set<String>) {
+        self.lead = lead
+        self.stories = stories
+        self.outlets = outlets
+        self.keywords = keywords
+        reports = Coverage.reports(stories)
+    }
 
     // id is the lead story's id.
     public var id: String {
@@ -32,6 +43,12 @@ public struct Headline: Sendable, Hashable, Identifiable {
     // rank is the best editor ranking among the stories, if any feed ranks one.
     public var rank: Int? {
         stories.compactMap(\.rank).min()
+    }
+
+    // reach is how far the event has spread, for ranking: every outlet's own report, plus a little for reprints. A wire
+    // story carried everywhere still ranks well, though it is one report.
+    public var reach: Int {
+        reports + max(0, outlets.count - reports) / Coverage.reprintsPerReport
     }
 
     // summary is the lead story's summary, or the first other story's when the lead's feed gives none.
@@ -144,8 +161,115 @@ public enum Coverage {
         return names.values.sorted()
     }
 
-    // group gathers stories into headlines and returns them most important first: more outlets first, then
-    // a better editor ranking, then the newest.
+    // minWording is how many words two titles must share to be one story reprinted. Shorter titles match by chance,
+    // as when every newsroom writes the same few words about a death.
+    static let minWording = 8
+    // minSummary is how many opening words two summaries must share to be one story reprinted.
+    static let minSummary = 12
+    // reprintsPerReport is how many reprints rank an event as high as one more outlet's own report.
+    static let reprintsPerReport = 4
+    // agencies maps the names news agencies go by, folded by outletKey, to the name shown.
+    static let agencies = [
+        "ap": "Associated Press", "associated press": "Associated Press", "reuters": "Reuters", "afp": "AFP",
+        "agence france-presse": "AFP", "upi": "UPI", "united press international": "UPI",
+    ]
+
+    // wording returns a text's words in order, lowercased and without punctuation.
+    static func wording(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\u{2019}", with: "")
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    // agency names the news agency behind a story: the outlet itself, or the one a dateline such as "WASHINGTON (AP)"
+    // credits at the start of the summary. It is nil for an outlet's own story.
+    static func agency(_ story: Story) -> String? {
+        if let name = agencies[outletKey(story.outlet)] {
+            return name
+        }
+        guard let summary = story.summary,
+            let mark = summary.prefix(80).range(of: "\\((AP|Reuters|REUTERS|AFP|UPI)\\)", options: .regularExpression)
+        else {
+            return nil
+        }
+        return agencies[summary[mark].dropFirst().dropLast().lowercased()]
+    }
+
+    // copies groups the positions of the stories that are one story reprinted, in order of each group's first story. Two
+    // stories are the same when an agency they both credit wrote them, when one long title starts with all the words
+    // of the other, or when their summaries open with the same words. Anything less certain stays apart, since
+    // merging separate reports would hide major news.
+    static func copies(_ stories: [Story]) -> [[Int]] {
+        guard stories.count > 1 else {
+            return stories.indices.map { [$0] }
+        }
+        let titles = stories.map { wording($0.title) }
+        let summaries = stories.map { Array(wording($0.summary ?? "").prefix(minSummary)) }
+        let credits = stories.map(agency)
+        var home = Array(stories.indices)
+        for b in stories.indices {
+            for a in 0..<b where home[a] != home[b] {
+                let shorter = min(titles[a].count, titles[b].count)
+                let sameTitle = shorter >= minWording && titles[a].prefix(shorter) == titles[b].prefix(shorter)
+                let sameSummary = summaries[a].count == minSummary && summaries[a] == summaries[b]
+                let sameAgency = credits[a] != nil && credits[a] == credits[b]
+                if sameTitle || sameSummary || sameAgency {
+                    let (kept, moved) = (min(home[a], home[b]), max(home[a], home[b]))
+                    home = home.map { $0 == moved ? kept : $0 }
+                }
+            }
+        }
+        return Dictionary(grouping: stories.indices, by: { home[$0] }).values.map { $0.sorted() }
+            .sorted { $0[0] < $1[0] }
+    }
+
+    // reports counts the outlets that did their own reporting. An outlet with a story no other outlet ran counts as
+    // one. A reprinted story counts as one more only when none of its outlets already counted, so ten outlets
+    // running one agency story are one report.
+    public static func reports(_ stories: [Story]) -> Int {
+        let keys = stories.map { outletKey($0.outlet) }
+        let groups = copies(stories).map { Set($0.map { keys[$0] }) }
+        let own = Set(groups.filter { $0.count == 1 }.flatMap { $0 })
+        let shared = groups.filter { $0.count > 1 && $0.isDisjoint(with: own) }.count
+        return min(own.count + shared, Set(keys).count)
+    }
+
+    // credits says whose story each reprint is, by the reprint's id: the agency that wrote it, or the outlet that ran
+    // it first. Stories that are an outlet's own have no entry.
+    public static func credits(_ stories: [Story]) -> [String: String] {
+        var credits: [String: String] = [:]
+        for group in copies(stories) {
+            let run = group.map { stories[$0] }
+            if let agency = run.lazy.compactMap(agency).first {
+                for story in run where agencies[outletKey(story.outlet)] == nil {
+                    credits[story.id] = "\(agency) story"
+                }
+                continue
+            }
+            guard
+                let first = run.min(by: {
+                    ($0.published ?? .distantFuture) < ($1.published ?? .distantFuture)
+                })
+            else {
+                continue
+            }
+            for story in run where outletKey(story.outlet) != outletKey(first.outlet) {
+                credits[story.id] = "Same story as \(first.outlet)"
+            }
+        }
+        return credits
+    }
+
+    // carried says how many outlets carry an event, and how many did their own reporting when some only reprint it.
+    public static func carried(outlets: Int, reports: Int) -> String {
+        let text = outlets == 1 ? "1 outlet" : "\(outlets) outlets"
+        guard reports < outlets else {
+            return text
+        }
+        return text + (reports == 1 ? ", 1 report" : ", \(reports) reports")
+    }
+
+    // group gathers stories into headlines and returns them most important first: wider reach first, then more
+    // outlets, then a better editor ranking, then the newest.
     public static func group(_ stories: [Story]) -> [Headline] {
         let ordered = stories.sorted { a, b in
             switch (a.rank, b.rank) {
@@ -175,6 +299,9 @@ public enum Coverage {
             )
         }
         return headlines.sorted { a, b in
+            if a.reach != b.reach {
+                return a.reach > b.reach
+            }
             if a.outlets.count != b.outlets.count {
                 return a.outlets.count > b.outlets.count
             }

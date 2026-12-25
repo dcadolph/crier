@@ -15,6 +15,8 @@ final class TickerPanels: NSObject {
     private let siren: Siren
     // room measures what else takes space in the menu bar.
     private let room: BarRoom
+    // open opens the headline a reader clicks.
+    private let open: @MainActor (Entry) -> Void
     // panels holds each display's panels, left to right, keyed by display number.
     private var panels: [CGDirectDisplayID: [TickerPanel]] = [:]
     // clocks holds each display's shared scroll, keyed by display number.
@@ -28,7 +30,10 @@ final class TickerPanels: NSObject {
     }
 
     // init places the panels and follows display, space, and settings changes.
-    init(store: SettingsStore, news: News, siren: Siren, room: BarRoom) {
+    init(
+        store: SettingsStore, news: News, siren: Siren, room: BarRoom, open: @escaping @MainActor (Entry) -> Void
+    ) {
+        self.open = open
         self.store = store
         self.news = news
         self.siren = siren
@@ -61,7 +66,7 @@ final class TickerPanels: NSObject {
             clocks[display.id] = clock
             var list = panels[display.id] ?? []
             while list.count < frames.count {
-                list.append(TickerPanel(store: store, news: news, siren: siren, clock: clock))
+                list.append(TickerPanel(store: store, news: news, siren: siren, clock: clock, open: open))
             }
             while list.count > frames.count {
                 list.removeLast().retire()
@@ -89,9 +94,12 @@ final class TickerPanel: NSPanel {
     private let host: NSHostingView<TickerRoot>
 
     // init builds the panel on the display's shared clock.
-    init(store: SettingsStore, news: News, siren: Siren, clock: MarqueeClock) {
+    init(
+        store: SettingsStore, news: News, siren: Siren, clock: MarqueeClock, open: @escaping @MainActor (Entry) -> Void
+    ) {
         host = NSHostingView(
-            rootView: TickerRoot(store: store, news: news, siren: siren, offset: 0, lead: false, clock: clock))
+            rootView: TickerRoot(
+                store: store, news: news, siren: siren, offset: 0, lead: false, clock: clock, open: open))
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -121,7 +129,8 @@ final class TickerPanel: NSPanel {
         let root = host.rootView
         if root.offset != offset || root.lead != lead {
             host.rootView = TickerRoot(
-                store: root.store, news: root.news, siren: root.siren, offset: offset, lead: lead, clock: root.clock)
+                store: root.store, news: root.news, siren: root.siren, offset: offset, lead: lead, clock: root.clock,
+                open: root.open)
         }
         setFrame(frame, display: true)
         orderFrontRegardless()
@@ -145,6 +154,8 @@ struct TickerRoot: View {
     let lead: Bool
     // clock is the scroll the display's panels share.
     let clock: MarqueeClock
+    // open opens the headline a reader clicks.
+    let open: @MainActor (Entry) -> Void
 
     // reduceMotion follows the macOS Reduce Motion setting, which turns flashing off.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -172,7 +183,7 @@ struct TickerRoot: View {
         TickerView(
             entries: news.entries, speed: store.settings.speed,
             color: alarm ? .white : store.drawn.tickerColor?.color, offset: strip ? offset + 8 : offset,
-            clock: clock
+            clock: clock, onOpen: { open($0) }
         )
         .padding(.horizontal, strip ? 8 : 0)
         .overlay(alignment: .leading) {

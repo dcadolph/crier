@@ -16,6 +16,7 @@ struct SettingsTests {
         #expect(try decode("{}") == CrierKit.Settings())
         #expect(CrierKit.Settings().fill)
         #expect(!CrierKit.Settings().keepInDock)
+        #expect(CrierKit.Settings().openOnCatchUp)
     }
 
     // partialKeepsChoices keeps stored choices, defaults the rest, and skips an unknown place, look, topic, or
@@ -58,6 +59,7 @@ struct SettingsTests {
         settings.interest[.games] = .more
         settings.interest[.sports] = .off
         settings.keepInDock = true
+        settings.openOnCatchUp = false
         let data = try JSONEncoder().encode(settings)
         #expect(try JSONDecoder().decode(CrierKit.Settings.self, from: data) == settings)
     }

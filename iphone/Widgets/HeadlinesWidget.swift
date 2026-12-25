@@ -152,7 +152,7 @@ struct HeadlinesTimeline: AppIntentTimelineProvider {
             let feeds = news.settings.sources.count
             WidgetRead(date: .now, feeds: feeds, read: max(0, feeds - news.failures.count), stopped: halted)
                 .save(to: defaults)
-            if !halted, PageCache.sound(news) {
+            if !halted, news.sound {
                 let fresh = PageCache(news: news)
                 fresh.save(to: defaults)
                 return HeadlinePage(

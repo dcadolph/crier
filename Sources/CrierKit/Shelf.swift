@@ -2,12 +2,16 @@ import Foundation
 
 // Shelf is one place in a news window's sidebar: a slice of the news, the warnings in force, or feed health.
 public enum Shelf: Hashable, Sendable, Identifiable {
+    // catchUp holds what is new or bigger since the reader last caught up.
+    case catchUp
     // all holds every headline.
     case all
     // major holds the headlines that pass the alert rules' outlet count.
     case major
     // saved holds the headlines the reader saved, newest saved first.
     case saved
+    // history holds the stories several outlets carried in the past week.
+    case history
     // topic holds the headlines a topic's feeds carry.
     case topic(Topic)
     // follow holds every headline found for one follow, by its name.
@@ -20,9 +24,11 @@ public enum Shelf: Hashable, Sendable, Identifiable {
     // id names the shelf uniquely.
     public var id: String {
         switch self {
+        case .catchUp: "catchup"
         case .all: "all"
         case .major: "major"
         case .saved: "saved"
+        case .history: "history"
         case .topic(let topic): "topic:\(topic.rawValue)"
         case .follow(let name): "follow:\(name)"
         case .emergency: "emergency"
@@ -33,9 +39,11 @@ public enum Shelf: Hashable, Sendable, Identifiable {
     // title names the shelf in the sidebar and the View menu.
     public var title: String {
         switch self {
+        case .catchUp: "Catch Up"
         case .all: "All News"
         case .major: "Major"
         case .saved: "Saved"
+        case .history: "Past Week"
         case .topic(let topic): topic.title
         case .follow(let name): name
         case .emergency: "Emergency"
@@ -46,9 +54,11 @@ public enum Shelf: Hashable, Sendable, Identifiable {
     // symbol is the shelf's SF Symbol.
     public var symbol: String {
         switch self {
+        case .catchUp: "checkmark.circle"
         case .all: "newspaper"
         case .major: "flame"
         case .saved: "star.fill"
+        case .history: "clock.arrow.circlepath"
         case .topic(let topic): topic.symbol
         case .follow: "star"
         case .emergency: "exclamationmark.triangle.fill"
@@ -64,10 +74,19 @@ public enum Shelf: Hashable, Sendable, Identifiable {
         }
     }
 
-    // groups lays out the sidebar: the news and the saved stories, each topic not turned off, each follow with a query, the emergency
-    // shelf while any warning or watch is in force, and the feeds.
-    public static func groups(settings: Settings, warnings: Bool) -> [ShelfGroup] {
-        var groups = [ShelfGroup(title: "News", shelves: [.all, .major, .saved])]
+    // searchable reports whether the search field filters the shelf. Catch Up is a short list to finish, not to search.
+    public var searchable: Bool {
+        stories && self != .catchUp
+    }
+
+    // groups lays out the sidebar: the news and the saved stories, each topic not turned off, each follow with a query,
+    // the emergency shelf while any warning or watch is in force, and the feeds. catchUp and history add those shelves
+    // to the news, for a host whose desk keeps their records.
+    public static func groups(
+        settings: Settings, warnings: Bool, catchUp: Bool = false, history: Bool = false
+    ) -> [ShelfGroup] {
+        let news: [Shelf] = (catchUp ? [.catchUp] : []) + [.all, .major, .saved] + (history ? [.history] : [])
+        var groups = [ShelfGroup(title: "News", shelves: news)]
         let topics = Topic.choosable.filter { settings.level($0) != .off }
         if !topics.isEmpty {
             groups.append(ShelfGroup(title: "Topics", shelves: topics.map(Shelf.topic)))
@@ -148,6 +167,8 @@ public struct StoryRow: Sendable, Hashable, Identifiable {
     public let label: String
     // outlets is how many outlets carry the headline.
     public let outlets: Int
+    // reports is how many of the outlets did their own reporting.
+    public let reports: Int
     // source is the lead story's outlet.
     public let source: String
     // broke is when the first story went out, or the distant past when no story says.
@@ -161,6 +182,7 @@ public struct StoryRow: Sendable, Hashable, Identifiable {
         self.rank = rank
         label = entry.tag ?? topic.short
         outlets = entry.headline.outlets.count
+        reports = entry.headline.reports
         source = entry.headline.lead.outlet
         broke = entry.headline.first ?? .distantPast
         moved = entry.headline.latest ?? .distantPast
@@ -179,6 +201,15 @@ public struct StoryRow: Sendable, Hashable, Identifiable {
     // major orders major headlines first when sorted from 0.
     public var major: Int {
         entry.major ? 0 : 1
+    }
+
+    // byline names the lead outlet, how many outlets carry the story and report it themselves, and when it last moved.
+    public func byline(now: Date = Date()) -> String {
+        var parts = [source, Coverage.carried(outlets: outlets, reports: reports)]
+        if moved != .distantPast {
+            parts.append(Stamp.clock(moved, now: now))
+        }
+        return parts.joined(separator: " · ")
     }
 
     // matches reports whether every word of a search appears in a story title or an outlet, ignoring case and
